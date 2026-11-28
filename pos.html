@@ -97,6 +97,8 @@ button{border-color:#d9c7ad}
 .cell.wide small{color:#fff}
 .frame{border-color:var(--dorado)}
 .ed{width:36px;height:36px;padding:0;flex:none}
+.fr{display:flex;gap:8px}.fr>div{flex:1;min-width:0}
+#fWarn{color:var(--dn);font-size:14px;min-height:1.2em;margin-top:6px}
 </style>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -156,8 +158,16 @@ button{border-color:#d9c7ad}
   <b id="dTitle">Producto</b>
   <div class="code" id="dCode"></div>
   <label for="fNombre">Nombre</label><input id="fNombre" autocomplete="off">
-  <label for="fPrecio">Precio cliente final (COP)</label><input id="fPrecio" type="text" inputmode="numeric">
-  <label for="fMayor">Precio al mayor (COP, opcional)</label><input id="fMayor" type="text" inputmode="numeric">
+  <label for="fCosto">Costo (lo que te costó, COP)</label><input id="fCosto" type="text" inputmode="numeric">
+  <div class="fr">
+    <div><label for="fPct">% ganancia cliente final</label><input id="fPct" type="text" inputmode="decimal"></div>
+    <div><label for="fPrecio">Precio cliente final</label><input id="fPrecio" type="text" inputmode="numeric"></div>
+  </div>
+  <div class="fr">
+    <div><label for="fPctM">% ganancia al mayor</label><input id="fPctM" type="text" inputmode="decimal"></div>
+    <div><label for="fMayor">Precio al mayor</label><input id="fMayor" type="text" inputmode="numeric"></div>
+  </div>
+  <div id="fWarn"></div>
   <label for="fStock">Stock</label><input id="fStock" type="number" inputmode="numeric" min="0">
   <label for="fCat">Categoría</label><input id="fCat" list="cats" autocomplete="off">
   <datalist id="cats"></datalist>
@@ -388,7 +398,7 @@ function openForm(codigo){
   const ex=items.find(i=>i.codigo===codigo);editing=codigo;
   $('dTitle').textContent=ex?'Editar producto':'Producto nuevo';
   $('dCode').textContent='Código: '+codigo;
-  $('fNombre').value=ex?ex.nombre:'';$('fPrecio').value=ex?fmtN(ex.precio):'';$('fMayor').value=ex&&ex.precioMayor>0?fmtN(ex.precioMayor):'';
+  $('fNombre').value=ex?ex.nombre:'';$('fPrecio').value=ex?fmtN(ex.precio):'';$('fMayor').value=ex&&ex.precioMayor>0?fmtN(ex.precioMayor):'';$('fCosto').value=ex&&ex.costo>0?fmtN(ex.costo):'';pcts();avisoForm();
   $('fStock').value=ex?ex.stock:'';$('fCat').value=ex?ex.categoria:'';
   $('dDel').hidden=!ex;$('dlg').showModal();
   if(!ex)setTimeout(()=>$('fNombre').focus(),50);
@@ -397,7 +407,7 @@ $('dCancel').onclick=()=>{addAfter=false;$('dlg').close()};
 $('dSave').onclick=()=>{
   const nombre=$('fNombre').value.trim();
   if(!nombre){toast('Escribe el nombre del producto');$('fNombre').focus();return}
-  const rec={codigo:editing,nombre,precio:num($('fPrecio').value),precioMayor:num($('fMayor').value),stock:Math.max(0,parseInt($('fStock').value)||0),categoria:$('fCat').value.trim()};
+  const rec={codigo:editing,nombre,precio:num($('fPrecio').value),precioMayor:num($('fMayor').value),costo:num($('fCosto').value),stock:Math.max(0,parseInt($('fStock').value)||0),categoria:$('fCat').value.trim()};
   const k=items.findIndex(i=>i.codigo===editing);
   if(k>=0)items[k]=rec;else items.push(rec);
   save(KEY,items);
@@ -576,7 +586,7 @@ function download(name,rows){
 }
 $('btnCsvP').onclick=()=>{
   if(!items.length)return toast('No hay productos para exportar');
-  download('productos.csv',[['Código','Nombre','Precio','Precio al mayor','Stock','Categoría'],...items.map(i=>[i.codigo,i.nombre,i.precio,i.precioMayor||'',i.stock,i.categoria])]);
+  download('productos.csv',[['Código','Nombre','Precio','Precio al mayor','Costo','Stock','Categoría'],...items.map(i=>[i.codigo,i.nombre,i.precio,i.precioMayor||'',i.costo||'',i.stock,i.categoria])]);
 };
 $('btnCsvV').onclick=()=>{
   if(!ventas.length)return toast('No hay ventas para exportar');
@@ -704,7 +714,7 @@ $('fileResp').onchange=async e=>{
   let d;try{d=JSON.parse(await f.text())}catch(x){return toast('El archivo no es un respaldo válido')}
   if(!d||!Array.isArray(d.productos)||!Array.isArray(d.ventas))return toast('Ese archivo no es un respaldo del POS');
   if(db&&usuario&&!listoTodo())return toast('Espera a que conecte con la nube');
-  const P=d.productos.filter(r=>r&&r.codigo!=null&&r.nombre!=null).map(r=>({codigo:String(r.codigo),nombre:String(r.nombre),precio:Number(r.precio)||0,precioMayor:Number(r.precioMayor)||0,stock:Number(r.stock)||0,categoria:String(r.categoria||'')}));
+  const P=d.productos.filter(r=>r&&r.codigo!=null&&r.nombre!=null).map(r=>({codigo:String(r.codigo),nombre:String(r.nombre),precio:Number(r.precio)||0,precioMayor:Number(r.precioMayor)||0,costo:Number(r.costo)||0,stock:Number(r.stock)||0,categoria:String(r.categoria||'')}));
   const V=d.ventas.filter(r=>r&&r.id!=null&&r.fecha&&Array.isArray(r.lineas));
   let msg='Respaldo: '+P.length+' productos y '+V.length+' ventas (última venta: '+fmtF(ultVenta(V)||null)+').\nAhora: '+items.length+' productos y '+ventas.length+' ventas (última venta: '+fmtF(ultVenta(ventas)||null)+').\n\n';
   if(ultVenta(V)<ultVenta(ventas))msg+='⚠️ CUIDADO: este respaldo es MÁS VIEJO que lo que tienes ahora.\n\n';
@@ -740,7 +750,28 @@ function actRecibe(){
 }
 $('rRecibe').onclick=()=>{recibiendo=!recibiendo;localStorage.setItem('pos_recibe',recibiendo?'1':'0');actRecibe()};
 $('rLector').onclick=()=>{if(!db||!usuario)return toast('Inicia sesión primero');$('dlgResp').close();modoLector=true;openScan()};
-$('fPrecio').addEventListener('input',fmtInput);$('fMayor').addEventListener('input',fmtInput);
+$('fPrecio').addEventListener('input',fmtInput);$('fMayor').addEventListener('input',fmtInput);$('fCosto').addEventListener('input',fmtInput);
+/* Costo, % de ganancia (sobre el costo) y precio. Solo se guarda el costo y los precios; el % siempre sale de compararlos */
+function pctNum(s){return parseFloat(String(s).replace(',','.'))||0}
+function pctDe(c,p){return c>0&&p>0?Math.round((p/c-1)*1000)/10:''}
+function pcts(){const c=num($('fCosto').value);$('fPct').value=pctDe(c,num($('fPrecio').value));$('fPctM').value=pctDe(c,num($('fMayor').value))}
+function avisoForm(){
+  const c=num($('fCosto').value),a=num($('fPrecio').value),m=num($('fMayor').value),w=[];
+  if(!c&&(pctNum($('fPct').value)>0||pctNum($('fPctM').value)>0))w.push('Escribe el costo para calcular el precio.');
+  if(c>0&&a>0&&a<c)w.push('⚠️ El precio al cliente final está por debajo del costo.');
+  if(c>0&&m>0&&m<c)w.push('⚠️ El precio al mayor está por debajo del costo.');
+  $('fWarn').textContent=w.join(' ');
+}
+$('fCosto').addEventListener('input',()=>{
+  const c=num($('fCosto').value);
+  if(c>0&&!num($('fPrecio').value)&&pctNum($('fPct').value)>0)$('fPrecio').value=fmtN(c*(1+pctNum($('fPct').value)/100));
+  if(c>0&&!num($('fMayor').value)&&pctNum($('fPctM').value)>0)$('fMayor').value=fmtN(c*(1+pctNum($('fPctM').value)/100));
+  pcts();avisoForm();
+});
+$('fPct').addEventListener('input',()=>{const c=num($('fCosto').value),q=pctNum($('fPct').value);if(c>0&&q>0)$('fPrecio').value=fmtN(c*(1+q/100));avisoForm()});
+$('fPctM').addEventListener('input',()=>{const c=num($('fCosto').value),q=pctNum($('fPctM').value);if(c>0&&q>0)$('fMayor').value=fmtN(c*(1+q/100));avisoForm()});
+$('fPrecio').addEventListener('input',()=>{$('fPct').value=pctDe(num($('fCosto').value),num($('fPrecio').value));avisoForm()});
+$('fMayor').addEventListener('input',()=>{$('fPctM').value=pctDe(num($('fCosto').value),num($('fMayor').value));avisoForm()});
 actRecibe();
 
 estado();
