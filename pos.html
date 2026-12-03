@@ -122,7 +122,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .tabs button[data-t=productos],.tabs button[data-t=ventas],.tabs button[data-t=conta],.tabs button[data-t=metricas]{flex:1 0 auto;font-size:13px;padding:10px 6px}
 .fila{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:10px;padding:11px 14px;margin-top:6px;font-weight:600;color:#2b1a10}
 .fila b{font-size:19px;white-space:nowrap}
-.f-ven{background:#F4EAD9}.f-cos{background:#EBDBC1}.f-gan{background:#E0C8A4}.f-tra{background:#D2B189}.f-neg{background:#C29B6E}
+.f-ven,.f-gan,.f-neg{background:#F4EAD9}.f-cos,.f-tra{background:#EBDBC1}
 .fila{box-shadow:0 1px 2px rgba(61,31,15,.15)}
 .f-sal{background:var(--cafe-osc);color:#fff}.fila.neg{background:var(--dn);color:#fff}
 .mform{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;margin-top:12px}
@@ -930,14 +930,6 @@ function renderConta(){
   return renderDia(D,P,titulo);
 }
 
-/* Capital del negocio: acumulado del % del negocio (+ ingresos − gastos variables) hasta el día k */
-function capAcum(k){
-  const ds=new Set();
-  ventas.forEach(v=>{const d=dayKey(v.fecha);if(d<=k)ds.add(d)});
-  movs.forEach(x=>{if(x.tipo==='gasto'||x.tipo==='ingreso'){const d=dayKey(x.fecha);if(d<=k)ds.add(d)}});
-  let s=0;ds.forEach(d=>{const c=cuentaDia(d);s+=c.n+c.ing-c.gv});return s;
-}
-
 /* ---------- Métricas ---------- */
 let mD=dayKey(new Date()).slice(0,8)+'01',mH=dayKey(new Date());
 const hr12=n=>(n%12===0?12:n%12)+' '+(n<12?'am':'pm');
@@ -1001,8 +993,8 @@ function renderDia(D,P,titulo){
       el.append(info,m,del);l.appendChild(el);
     });
   });
-  const s=$('cSaldo'),saldo=capAcum(cDia);s.innerHTML='';
-  fila(s,'Capital del negocio',money(saldo),'f-sal'+(saldo<0?' neg':''));
+  const s=$('cSaldo'),saldo=r.costo+r.obs+D.t+D.ing-D.gv;s.innerHTML='';
+  fila(s,'Liquidación',money(saldo),'f-sal'+(saldo<0?' neg':''));
   const pl=$('cProd');pl.innerHTML='';
   const arr=Object.entries(r.prod).sort((x,y)=>y[1].v-x[1].v);
   if(!arr.length){pl.appendChild(h('div','empty','No hay ventas en esta fecha.'));return}
@@ -1061,8 +1053,8 @@ $('cXls').onclick=()=>{
   const ds=new Set();
   ventas.forEach(v=>{const k=dayKey(v.fecha);if(k.slice(0,7)===cMes)ds.add(k)});
   movs.forEach(x=>{const k=dayKey(x.fecha);if(!ESP.includes(x.tipo)&&k.slice(0,7)===cMes)ds.add(k)});
-  const rows=[['Fecha','Ventas','Costos','Ganancia','Trabajo','Negocio','Pago del trabajo','Gastos variables','Ingresos variables','Capital del negocio (acumulado)']];
-  [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.r.vend,c.r.costo+c.r.obs,c.G,c.t,c.n,c.pagT,c.gv,c.ing,capAcum(k)])});
+  const rows=[['Fecha','Ventas','Costos','Ganancia','Trabajo','Negocio','Pago del trabajo','Gastos variables','Ingresos variables','Liquidación']];
+  [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.r.vend,c.r.costo+c.r.obs,c.G,c.t,c.n,c.pagT,c.gv,c.ing,c.r.costo+c.r.obs+c.t+c.ing-c.gv])});
   rows.push([]);rows.push(['Fecha','Tipo','Detalle','Medio','Valor']);
   movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
   download('contabilidad_'+cMes+'.csv',rows);
