@@ -164,7 +164,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <button data-t="vender">Vender cliente final</button>
   <button data-t="mayor">Vender al mayor</button>
   <button data-t="productos">Productos</button>
-  <button data-t="ventas">Ventas</button>
+  <button data-t="ventas">Ventas hoy</button>
   <button data-t="conta">Contabilidad</button>
   <button data-t="metricas">Métricas</button>
 </div>
@@ -186,7 +186,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
 </section>
 
 <section id="vVentas" hidden>
-  <input id="vd" type="date">
+  <div class="mrango"><input id="vd" type="date"><button id="vHoy" type="button">↩️ Volver a hoy</button></div>
   <div class="sum" id="sum"></div>
   <div class="pend" id="pend" hidden></div>
   <div id="vlist"></div>
@@ -198,6 +198,9 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <div class="note"><b id="cTit"></b></div>
   <div id="cFilas"></div>
   <div class="pend" id="cAviso" hidden></div>
+  <div id="cSaldo"></div>
+  <div class="note"><b>Productos vendidos</b></div>
+  <div id="cProd"></div>
   <form class="mform" data-tipo="gasto" autocomplete="off">
     <b>Gastos variables del día</b>
     <div class="campos">
@@ -218,9 +221,6 @@ input[type=checkbox]{width:auto;margin-right:8px}
     </div>
     <div class="lista"></div>
   </form>
-  <div id="cSaldo"></div>
-  <div class="note"><b>Productos vendidos</b></div>
-  <div id="cProd"></div>
   <button class="ghost" id="cXls" type="button">⬇️ Exportar el mes a Excel</button>
 </section>
 
@@ -229,6 +229,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <label>Desde<input type="date" id="mDesde"></label>
     <label>Hasta<input type="date" id="mHasta"></label>
   </div>
+  <div class="mrango"><button id="mHoy" type="button">↩️ Volver a hoy</button><button id="mMes" type="button">📅 Volver al mes</button></div>
   <div id="mRes"></div>
 </section>
 
@@ -301,6 +302,15 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <b id="sTitle"></b>
   <div class="code" id="sMeta"></div>
   <div id="sLines" style="margin-top:10px"></div>
+  <div class="note">Cambia la cantidad de cada producto. Con 0 se quita de la venta.</div>
+  <label for="sCli">Cliente o comentario</label><input id="sCli" autocomplete="off">
+  <label>Medio de pago</label>
+  <div class="chips" id="sChips">
+    <button class="chip" data-p="efectivo" type="button">Efectivo</button>
+    <button class="chip" data-p="transferencia" type="button">Transferencia</button>
+    <button class="chip" data-p="fiado" type="button">Fiado</button>
+    <button class="chip" data-p="obsequio" type="button">Obsequio</button>
+  </div>
   <div id="sPay" hidden>
     <label>Marcar como pagado con</label>
     <div class="chips">
@@ -310,7 +320,8 @@ input[type=checkbox]{width:auto;margin-right:8px}
   </div>
   <div class="btns">
     <button class="d" id="sVoid" type="button">Anular venta</button>
-    <button class="p" id="sClose" type="button">Cerrar</button>
+    <button id="sClose" type="button">Cerrar</button>
+    <button class="p" id="sSave" type="button">Guardar cambios</button>
   </div>
 </dialog>
 <dialog id="dlgEtq">
@@ -555,16 +566,41 @@ function saleRow(v,showDate){
   return el;
 }
 $('vd').onchange=renderVentas;
+$('vHoy').onclick=()=>{$('vd').value=dayKey(new Date());renderVentas()};
 function openSale(id){
   const v=ventas.find(x=>x.id===id);if(!v)return;viewing=id;
   $('sTitle').textContent=LBL[v.pago]+' · '+money(v.total);
   $('sMeta').textContent=new Date(v.fecha).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'})
     +(v.cliente?' · '+v.cliente:'')+(v.pago==='fiado'?(v.pagado?' · Pagado con '+LBL[v.pagadoCon].toLowerCase():' · Pendiente'):'');
   const b=$('sLines');b.innerHTML='';
-  v.lineas.forEach(x=>b.appendChild(h('div','ln',x.cant+' × '+x.nombre+' — '+money(x.precio*x.cant))));
+  v.lineas.forEach((x,i)=>{
+    const r=h('div','ln'),inp=h('input');
+    inp.type='number';inp.min='0';inp.inputMode='numeric';inp.value=x.cant;inp.dataset.i=i;inp.style.cssText='width:76px;flex:none';
+    r.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px';
+    r.append(h('span',0,x.nombre+' — '+money(x.precio)+' c/u'),inp);b.appendChild(r);
+  });
+  sPg=v.pago;$('sCli').value=v.cliente||'';
+  document.querySelectorAll('#sChips .chip').forEach(c=>c.classList.toggle('on',c.dataset.p===sPg));
   $('sPay').hidden=!(v.pago==='fiado'&&!v.pagado);
   $('dlgSale').showModal();
 }
+let sPg=null;
+document.querySelectorAll('#sChips .chip').forEach(b=>b.onclick=()=>{sPg=b.dataset.p;document.querySelectorAll('#sChips .chip').forEach(c=>c.classList.toggle('on',c===b))});
+$('sSave').onclick=()=>{
+  const v=ventas.find(x=>x.id===viewing);if(!v)return;
+  const cli=$('sCli').value.trim();
+  const cants=[...$('sLines').querySelectorAll('input[data-i]')].map(i=>Math.max(0,parseInt(i.value)||0));
+  const nl=[];v.lineas.forEach((l,i)=>{if(cants[i]>0)nl.push({...l,cant:cants[i]})});
+  if(!nl.length){toast('La venta no puede quedar vacía. Usa Anular venta.');return}
+  if(sPg==='fiado'&&!cli){toast('Escribe quién debe');$('sCli').focus();return}
+  v.lineas.forEach((l,i)=>{const p=items.find(x=>x.codigo===l.codigo);if(p)p.stock=Math.max(0,(p.stock||0)+l.cant-cants[i])});
+  v.lineas=nl;v.total=nl.reduce((a,l)=>a+l.precio*l.cant,0);v.cliente=cli;
+  if(sPg!==v.pago){
+    v.pago=sPg;delete v.pagado;delete v.pagadoCon;delete v.pagadoEn;
+    if(sPg==='fiado')v.pagado=false;
+  }
+  save(KV,ventas);save(KEY,items);$('dlgSale').close();renderAll();toast('Venta actualizada');
+};
 function markPaid(m){
   const v=ventas.find(x=>x.id===viewing);if(!v)return;
   v.pagado=true;v.pagadoCon=m;v.pagadoEn=new Date().toISOString();
@@ -952,6 +988,28 @@ function renderMetricas(){
   if(mD>mH){box.appendChild(h('div','empty','La fecha "Desde" no puede ser posterior a "Hasta".'));return}
   const vs=ventas.filter(v=>v.pago!=='obsequio'&&dayKey(v.fecha)>=mD&&dayKey(v.fecha)<=mH);
   if(!vs.length){box.appendChild(h('div','empty','No hay ventas en este rango de fechas.'));return}
+  const vr=ventas.filter(v=>dayKey(v.fecha)>=mD&&dayKey(v.fecha)<=mH),R=contar(vr),Pc=pctT();
+  const cd=[...new Set(vr.map(v=>dayKey(v.fecha)))].sort().reverse().map(k=>({k,...cuentaDia(k)}));
+  const S={cos:0,G:0,t:0,n:0};
+  cd.forEach(c=>{S.cos+=c.r.costo+c.r.obs;S.G+=c.G;S.t+=c.t;S.n+=c.n});
+  const ht=h('div','note');ht.appendChild(h('b',0,'Historial de contabilidad'));box.appendChild(ht);
+  const hf=h('div');
+  fila(hf,'Costos',money(S.cos),'f-cos');fila(hf,'Ganancia',money(S.G),'f-gan'+(S.G<0?' neg':''));
+  fila(hf,Pc+'%',money(S.t),'f-tra');fila(hf,(100-Pc)+'%',money(S.n),'f-neg');fila(hf,'Ventas',money(R.vend),'f-ven');
+  box.appendChild(hf);
+  const dw=h('div');dw.style.overflowX='auto';
+  const dt=h('table','tabla'),dh=dt.createTHead().insertRow(),db=dt.createTBody();dt.style.fontSize='12px';
+  ['Día','Costos','Ganancia',Pc+'%',(100-Pc)+'%','Ventas'].forEach(x=>dh.appendChild(h('th',0,x)));
+  cd.forEach(c=>{const tr=db.insertRow();
+    [new Date(c.k+'T12:00:00').toLocaleDateString('es-CO',{day:'numeric',month:'short'}),money(c.r.costo+c.r.obs),money(c.G),money(c.t),money(c.n),money(c.r.vend)].forEach(x=>tr.appendChild(h('td',0,x)));
+    if(c.G<0)tr.cells[2].className='ago'});
+  dw.appendChild(dt);box.appendChild(dw);
+  const pt=h('div','note');pt.appendChild(h('b',0,'Productos vendidos'));box.appendChild(pt);
+  const pa2=Object.values(R.prod).sort((x,y)=>y.v-x.v),ptb=h('table','tabla'),pth=ptb.createTHead().insertRow(),pb=ptb.createTBody();
+  ['Producto','Vendido','Total'].forEach(x=>pth.appendChild(h('th',0,x)));
+  pa2.forEach(q=>{const tr=pb.insertRow();[q.nombre,q.u,money(q.v)].forEach(x=>tr.appendChild(h('td',0,x)))});
+  const pf=ptb.createTFoot().insertRow();['Total',pa2.reduce((a,q)=>a+q.u,0),money(R.vend)].forEach(x=>pf.appendChild(h('td',0,x)));
+  box.appendChild(ptb);
   const P={},Dd={},Hh={};
   vs.forEach(v=>{
     const rev=revDe(v),k=dayKey(v.fecha),hh=new Date(v.fecha).getHours();
@@ -970,6 +1028,8 @@ function renderMetricas(){
   mLista(box,'Horario de mayor venta',ha.slice().sort((a,b)=>b.t-a.t).slice(0,3).map(fh));
   mLista(box,'Horario de menor venta',ha.slice().sort((a,b)=>a.t-b.t).slice(0,3).map(fh));
 }
+$('mMes').onclick=()=>{const t=dayKey(new Date());mD=t.slice(0,8)+'01';mH=t;renderMetricas()};
+$('mHoy').onclick=()=>{mD=mH=dayKey(new Date());renderMetricas()};
 $('mDesde').addEventListener('change',e=>{if(e.target.value){mD=e.target.value;renderMetricas()}});
 $('mHasta').addEventListener('change',e=>{if(e.target.value){mH=e.target.value;renderMetricas()}});
 
