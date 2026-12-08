@@ -104,6 +104,12 @@ button{border-color:#d9c7ad}
 .tabs{flex-wrap:wrap}
 .tabs button{flex:1 1 30%;font-size:14px}
 .tabs button[data-t=vender],.tabs button[data-t=mayor]{flex:1 1 45%}
+#pTxt{display:block;width:100%;min-height:150px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:11px 12px;resize:vertical;margin-top:6px}
+#pTxt:focus{outline:2px solid var(--ac);outline-offset:1px}
+.pbtns{display:flex;gap:8px;margin-top:8px}.pbtns button{flex:1;font-weight:700}
+.pbtns .gp{background:var(--ac);color:#fff;border:0}
+.pl{display:block;width:100%;text-align:left;margin-top:6px;padding:10px 12px}
+.pl b{display:block}.pl small{color:var(--mu);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stock .qty{width:56px;text-align:center;padding:8px 4px;font-weight:700;margin:0}
 .calh{display:flex;align-items:center;justify-content:space-between;margin:6px 0}
 .calh b{text-transform:capitalize}
@@ -168,6 +174,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <button data-t="productos">Productos</button>
   <button data-t="ventas">Ventas hoy</button>
   <button data-t="conta">Contabilidad</button>
+  <button data-t="pedidos">📅 Pedidos</button>
   <button data-t="metricas">Métricas</button>
 </div>
 
@@ -195,6 +202,13 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <button class="ghost" id="btnCsvV">Exportar ventas a Excel</button>
 </section>
 
+<section id="vPedidos" hidden>
+  <div id="pCal"></div>
+  <div class="note"><b id="pTit"></b></div>
+  <textarea id="pTxt" placeholder="Pedidos y entregas pendientes de este día…"></textarea>
+  <div class="pbtns"><button type="button" class="gp" id="pGuardar">Guardar</button><button type="button" id="pBorrar">Borrar nota</button></div>
+  <div id="pLista"></div>
+</section>
 <section id="vConta" hidden>
   <div id="cal"></div>
   <div class="note"><b id="cTit"></b></div>
@@ -395,15 +409,15 @@ const cartTotal=()=>cart.reduce((s,l)=>s+l.precio*l.cant,0);
 function setTab(t){
   if(t==='vender'||t==='mayor'){const m=t==='mayor'?'mayor':'final';if(m!==modo){modo=m;repriceCart()}}
   tab=t;
-  $('vVender').hidden=!(t==='vender'||t==='mayor');$('vProductos').hidden=t!=='productos';$('vVentas').hidden=t!=='ventas';$('vConta').hidden=t!=='conta';$('vMetricas').hidden=t!=='metricas';
+  $('vVender').hidden=!(t==='vender'||t==='mayor');$('vProductos').hidden=t!=='productos';$('vVentas').hidden=t!=='ventas';$('vConta').hidden=t!=='conta';$('vPedidos').hidden=t!=='pedidos';$('vMetricas').hidden=t!=='metricas';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   renderAll();
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
-function renderAll(){renderCart();renderList();renderVentas();renderConta();renderMetricas();renderBar();
+function renderAll(){renderCart();renderList();renderVentas();renderConta();renderPedidos();renderMetricas();renderBar();
   $('sub').textContent=items.length+(items.length===1?' producto registrado':' productos registrados');}
 function renderBar(){
-  $('bar').hidden=tab==='ventas'||tab==='conta'||tab==='metricas';
+  $('bar').hidden=tab==='ventas'||tab==='conta'||tab==='metricas'||tab==='pedidos';
   $('btnScan').textContent=enVenta()?'📷 Escanear':'📷 Escanear producto';
   $('btnCobrar').hidden=!(enVenta()&&cart.length);
   $('btnCobrar').textContent='Cobrar '+money(cartTotal())+(modo==='mayor'?' · al mayor':'');
@@ -1088,7 +1102,7 @@ document.querySelectorAll('.mform').forEach(fm=>{
 /* ---------- Contabilidad: movimientos ---------- */
 const MK='movs_v1';
 const TM={gasto:'Gasto',compra:'Compra de mercancía',activo:'Activo (equipo o mejora)',retiro:'Retiro del dueño',aporte:'Aporte del dueño',ingreso:'Ingreso variable',trabajo:'Pago del trabajo',pagoprov:'Pago a proveedor'};
-const ESP=['cierre','apertura','config'];
+const ESP=['cierre','apertura','config','pedido'];
 let movs=load(MK);
 const suma=a=>a.reduce((s,x)=>s+x.monto,0);
 function borrarMov(x){
@@ -1120,6 +1134,72 @@ $('cXls').onclick=()=>{
   rows.push([]);rows.push(['Fecha','Tipo','Detalle','Medio','Valor']);
   movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
   download('contabilidad_'+cMes+'.csv',rows);
+};
+
+/* ---------- Pedidos y entregas pendientes (una nota por día) ---------- */
+let pDia=dayKey(new Date()),pMes=pDia.slice(0,7),pSucio=false;
+const pNota=k=>movs.find(x=>x.id==='ped_'+k);
+const pPrimera=t=>String(t||'').split('\n').find(l=>l.trim())||'';
+function pGuardar(silencioso){
+  const k=pDia,t=$('pTxt').value.trim(),ex=pNota(k);
+  if(!t){
+    if(ex){movs=movs.filter(x=>x.id!=='ped_'+k);save(MK,movs)}
+  }else if(!ex||ex.texto!==t){
+    movs=movs.filter(x=>x.id!=='ped_'+k);
+    movs.push({id:'ped_'+k,tipo:'pedido',fecha:new Date(k+'T12:00:00').toISOString(),texto:t});
+    save(MK,movs);
+  }
+  pSucio=false;
+  if(!silencioso)toast(t?'Nota guardada':'Nota vacía, nada que guardar');
+}
+function pIr(k){
+  if(pSucio)pGuardar(true);
+  pDia=k;pMes=k.slice(0,7);pCargar();renderPedidos();
+}
+function pCargar(){
+  const n=pNota(pDia);
+  $('pTxt').value=n?n.texto:'';pSucio=false;
+  $('pTit').textContent=new Date(pDia+'T12:00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
+  $('pBorrar').hidden=!n;
+}
+function renderPedidos(){
+  if(tab!=='pedidos')return;
+  const hoy=dayKey(new Date()),ym=pMes.split('-').map(Number),Y=ym[0],M=ym[1];
+  const nomMes=new Date(Y,M-1,1).toLocaleDateString('es-CO',{month:'long',year:'numeric'});
+  const cal=$('pCal');cal.innerHTML='';
+  const hd=h('div','calh'),pv=h('button',0,'◀'),nx=h('button',0,'▶');
+  pv.onclick=()=>{if(pSucio)pGuardar(true);pMes=dayKey(new Date(Y,M-2,1)).slice(0,7);renderPedidos()};
+  nx.onclick=()=>{if(pSucio)pGuardar(true);pMes=dayKey(new Date(Y,M,1)).slice(0,7);renderPedidos()};
+  hd.append(pv,h('b',0,nomMes),nx);cal.appendChild(hd);
+  const g=h('div','calg');['L','M','M','J','V','S','D'].forEach(x=>g.appendChild(h('small',0,x)));
+  const off=(new Date(Y,M-1,1).getDay()+6)%7,nd=new Date(Y,M,0).getDate();
+  for(let i=0;i<off;i++)g.appendChild(h('span'));
+  for(let d=1;d<=nd;d++){
+    const k=pMes+'-'+pad(d),b=h('button',0,d);
+    if(pNota(k))b.classList.add('has');
+    if(k===hoy)b.classList.add('hoy');
+    if(k===pDia)b.classList.add('sel');
+    b.onclick=()=>pIr(k);g.appendChild(b);
+  }
+  cal.appendChild(g);
+  const bh=h('button','ghost','↩️ Volver a hoy');bh.onclick=()=>pIr(hoy);cal.appendChild(bh);
+  if(!pSucio&&document.activeElement!==$('pTxt'))pCargar();
+  const L=$('pLista');L.innerHTML='';
+  const prox=movs.filter(x=>x.tipo==='pedido'&&dayKey(x.fecha)>=hoy).sort((a,b)=>a.fecha<b.fecha?-1:1).slice(0,10);
+  if(prox.length){
+    L.appendChild(h('b','mt','Próximos pendientes'));
+    prox.forEach(x=>{
+      const k=dayKey(x.fecha),b=h('button','pl');
+      b.append(h('b',0,new Date(k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short'})),h('small',0,pPrimera(x.texto)));
+      b.onclick=()=>pIr(k);L.appendChild(b);
+    });
+  }
+}
+$('pTxt').addEventListener('input',()=>{pSucio=true});
+$('pGuardar').onclick=()=>{pGuardar(false);renderPedidos()};
+$('pBorrar').onclick=()=>{
+  if(!pNota(pDia)||!confirm('¿Borrar la nota de este día?'))return;
+  $('pTxt').value='';pGuardar(true);toast('Nota borrada');pCargar();renderPedidos();
 };
 
 estado();
