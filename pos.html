@@ -22,6 +22,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .item .info{flex:1;min-width:0;cursor:pointer}
 .item b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item small{color:var(--mu)}
+.item.mv-gasto{background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.25)}
+.item.mv-ingreso{background:rgba(22,163,74,.10);border-color:rgba(22,163,74,.28)}
 .stock{display:flex;align-items:center;gap:6px}
 .stock button{width:36px;height:36px;padding:0;font-size:20px}
 .stock span{min-width:28px;text-align:center;font-weight:600}
@@ -1038,16 +1040,16 @@ function fila(box,t,v,cls){const d=h('div','fila '+cls);d.append(h('span',0,t),h
 function renderDia(D,P,titulo){
   const r=D.r,f=$('cFilas');f.innerHTML='';
   $('cTit').textContent=titulo;
-  fila(f,'Ventas',money(r.vend),'f-ven');
-  fila(f,'Costos',money(r.costo+r.obs),'f-cos');
-  fila(f,'Ganancia',money(D.G),'f-gan'+(D.G<0?' neg':''));
-  fila(f,P+'%',money(D.t),'f-tra');
   fila(f,(100-P)+'%',money(D.n),'f-neg');
+  fila(f,P+'%',money(D.t),'f-tra');
+  fila(f,'Ganancia',money(D.G),'f-gan'+(D.G<0?' neg':''));
+  fila(f,'Costos',money(r.costo+r.obs),'f-cos');
+  fila(f,'Ventas',money(r.vend),'f-ven');
   const av=$('cAviso');av.hidden=!r.sin.size;av.textContent=r.sin.size?'⚠️ Sin costo: '+[...r.sin].join(', '):'';
   document.querySelectorAll('.mform').forEach(fm=>{
     const l=fm.querySelector('.lista');l.innerHTML='';
     movs.filter(x=>x.tipo===fm.dataset.tipo&&!x.fijo&&dayKey(x.fecha)===cDia).forEach(x=>{
-      const el=h('div','item'),info=h('div','info'),m=h('b',0,money(x.monto)),del=h('button','ed','🗑️');
+      const el=h('div','item'+(x.tipo==='gasto'?' mv-gasto':x.tipo==='ingreso'?' mv-ingreso':'')),info=h('div','info'),m=h('b',0,money(x.monto)),del=h('button','ed','🗑️');
       info.append(h('b',0,x.concepto||x.nota||x.cat||TM[x.tipo]),h('small',0,medioTxt(x)));
       m.style.whiteSpace='nowrap';del.type='button';del.setAttribute('aria-label','Borrar');del.onclick=()=>borrarMov(x);
       el.append(info,m,del);l.appendChild(el);
@@ -1062,11 +1064,11 @@ function renderDia(D,P,titulo){
   ['Producto','Vendido','Queda en stock','Total'].forEach(x=>th.appendChild(h('th',0,x)));
   arr.forEach(([cod,q])=>{
     const pr=items.find(i=>i.codigo===cod),stk=pr?(pr.stock||0):null,tr=tb.insertRow();
-    [q.nombre,q.u,stk===null?'—':stk,money(q.v)].forEach(x=>tr.appendChild(h('td',0,x)));
+    [q.nombre,q.u,stk===null?'—':stk,money(q.c+Math.round((q.v-q.c)*P/100))].forEach(x=>tr.appendChild(h('td',0,x)));
     if(stk!==null&&stk<=0)tr.cells[2].className='ago';
   });
   const pie=t.createTFoot().insertRow();
-  ['Total',arr.reduce((a,x)=>a+x[1].u,0),'',money(r.vend)].forEach(x=>pie.appendChild(h('td',0,x)));
+  ['Total',arr.reduce((a,x)=>a+x[1].u,0),'',money(r.costo+r.obs+D.t)].forEach(x=>pie.appendChild(h('td',0,x)));
   pl.appendChild(t);
 }
 document.querySelectorAll('.mform').forEach(fm=>{
