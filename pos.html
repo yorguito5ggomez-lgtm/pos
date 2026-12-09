@@ -161,6 +161,15 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .mrow .mx small{color:var(--mu)}
 .mrow .mv{white-space:nowrap}
 .mvacio{color:var(--mu);padding:8px 2px;font-size:14px}
+.mesas{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.mesab{border-radius:999px;padding:10px 16px;font-weight:700;background:var(--ac);color:var(--on);border:0}
+.mesab small{display:block;font-weight:400;opacity:.85}
+.hoyv{font-size:18px;font-weight:700;color:var(--ac)}
+#pAviso{position:sticky;top:0;z-index:20;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#pAviso.cerr #pAvTxt{display:none}
+.bar .mesabtn{flex:1;font-weight:700}
+#dlgMesaV .big{margin:10px 0}
+#dlgMesaV .btns button{flex:1}
 </style>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -178,9 +187,10 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <button data-t="pedidos">📅 Pedidos</button>
   <button data-t="metricas">Métricas</button>
 </div>
-<div class="pend paviso" id="pAviso" hidden><b id="pAvTit"></b><div id="pAvTxt"></div><div class="pbtns"><button type="button" class="gp" id="pAvVer">Ver</button><button type="button" id="pAvOk">Entendido</button></div></div>
+<div class="pend paviso cerr" id="pAviso" hidden><b id="pAvTit"></b><div id="pAvTxt"></div></div>
 
 <section id="vVender">
+  <div class="mesas" id="mesas"></div>
   <input id="vq" type="search" placeholder="Buscar producto para agregar">
   <div id="vres"></div>
   <div id="cart"></div>
@@ -208,7 +218,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <div id="pCal"></div>
   <div class="note"><b id="pTit"></b></div>
   <textarea id="pTxt" placeholder="Pedidos y entregas pendientes de este día…"></textarea>
-  <div class="pbtns"><button type="button" class="gp" id="pGuardar">Guardar</button><button type="button" id="pBorrar">Borrar nota</button></div>
+  <div class="pbtns"><button type="button" class="gp" id="pGuardar">Guardar</button><button type="button" id="pConfirmar">Confirmar entrega</button><button type="button" id="pBorrar">Borrar nota</button></div>
   <div id="pLista"></div>
 </section>
 <section id="vConta" hidden>
@@ -253,6 +263,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
 
 <div class="bar" id="bar"><div class="in">
   <button class="scanbtn" id="btnScan">📷 Escanear</button>
+  <button class="mesabtn" id="btnMesa" hidden>🪑 Asignar mesa</button>
   <button class="cobrar" id="btnCobrar" hidden>Cobrar</button>
 </div></div>
 
@@ -291,6 +302,19 @@ input[type=checkbox]{width:auto;margin-right:8px}
   </div>
 </dialog>
 
+<dialog id="dlgMesa">
+  <b>Asignar mesa</b>
+  <div class="chips" id="mOpc" style="margin-top:10px"></div>
+  <div class="btns"><button id="mCancel" type="button">Cancelar</button><button class="p" id="mOk" type="button" disabled>Confirmar</button></div>
+</dialog>
+<dialog id="dlgMesaV">
+  <b id="mvTit"></b>
+  <input id="mvq" type="search" placeholder="Agregar producto" style="margin-top:8px">
+  <div id="mvres"></div>
+  <div id="mvLin"></div>
+  <div class="big" id="mvTot"></div>
+  <div class="btns"><button id="mvCerrar" type="button">Cerrar</button><button id="mvCancelar" type="button">Cancelar mesa</button><button class="p" id="mvCobrar" type="button">Cobrar</button></div>
+</dialog>
 <dialog id="dlgCobro">
   <b>Cobrar</b>
   <div class="big" id="cTotal"></div>
@@ -402,6 +426,7 @@ function saveLocal(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){t
 function save(k,v){saveLocal(k,v);subir()}
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2400)}
 
+const MSK='mesas_v1';let mesas=load(MSK),cobroMesa=null,mAbierta=null,mSel=null;
 let items=load(KEY),ventas=load(KV),cart=[],tab='vender',editing=null,addAfter=false,pago=null,viewing=null,modo='final',modoLector=false;
 const enVenta=()=>tab==='vender'||tab==='mayor';
 let lastScan={c:'',t:0},stream=null,scanning=false,detector=null,h5=null;
@@ -416,11 +441,12 @@ function setTab(t){
   renderAll();
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
-function renderAll(){renderCart();renderList();renderVentas();renderConta();renderPedidos();renderMetricas();renderBar();revisarAvisoPedidos();
+function renderAll(){renderCart();renderMesaV();renderList();renderVentas();renderConta();renderPedidos();renderMetricas();renderBar();revisarAvisoPedidos();
   $('sub').textContent=items.length+(items.length===1?' producto registrado':' productos registrados');}
 function renderBar(){
   $('bar').hidden=tab==='ventas'||tab==='conta'||tab==='metricas'||tab==='pedidos';
   $('btnScan').textContent=enVenta()?'📷 Escanear':'📷 Escanear producto';
+  $('btnMesa').hidden=!(tab==='vender'&&cart.length);$('btnMesa').disabled=mesas.length>=5;$('btnMesa').textContent=mesas.length>=5?'Mesas llenas':'🪑 Asignar mesa';
   $('btnCobrar').hidden=!(enVenta()&&cart.length);
   $('btnCobrar').textContent='Cobrar '+money(cartTotal())+(modo==='mayor'?' · al mayor':'');
 }
@@ -445,8 +471,10 @@ function renderCart(){
     });
     if(!res.children.length)res.appendChild(h('div','empty','Ningún producto coincide.'));
   }
+  const mb=$('mesas');mb.innerHTML='';
+  if(modo==='final')mesas.slice().sort((a,b)=>a.n-b.n).forEach(m=>{const b=h('button','mesab',m.nombre);b.appendChild(h('small',0,money(mTotal(m))));b.onclick=()=>abrirMesa(m.id);mb.appendChild(b)});
   const c=$('cart');c.innerHTML='';
-  if(!cart.length&&!q)c.appendChild(h('div','empty','Escanea un producto o búscalo por nombre para empezar la venta.'));
+  if(!cart.length&&!q&&!mb.children.length)c.appendChild(h('div','empty hoyv','Hoy vamos a vender mucho, ¡empecemos!'));
   cart.forEach(l=>{
     const el=h('div','item'),info=h('div','info');
     info.append(h('b',0,l.nombre),h('small',0,money(l.precio)+' × '+l.cant+' = '+money(l.precio*l.cant)));
@@ -467,14 +495,16 @@ function renderCart(){
 $('vq').oninput=renderCart;
 
 /* ---------- Cobro ---------- */
-function openCobro(){
-  if(!cart.length)return;
-  pago=null;$('cTotal').textContent=money(cartTotal());$('cCliente').value='';$('cRecibido').value='';
+const lineasC=()=>cobroMesa?cobroMesa.lineas:cart,totalC=()=>lineasC().reduce((s,l)=>s+l.precio*l.cant,0);
+function openCobro(m){
+  cobroMesa=m||null;
+  if(!lineasC().length)return;
+  pago=null;$('cTotal').textContent=money(totalC());$('cCliente').value='';$('cRecibido').value='';
   document.querySelectorAll('#dlgCobro .chip').forEach(c=>c.classList.remove('on'));
   updCobro();$('dlgCobro').showModal();
 }
 function updCobro(){
-  const t=cartTotal(),r=num($('cRecibido').value);
+  const t=totalC(),r=num($('cRecibido').value);
   $('cEf').hidden=pago!=='efectivo';
   $('cCl').hidden=!(pago==='fiado'||pago==='obsequio');
   $('lCliente').textContent=pago==='fiado'?'Cliente (quién debe)':'Para quién (opcional)';
@@ -489,16 +519,69 @@ document.querySelectorAll('#dlgCobro .chip').forEach(b=>b.onclick=()=>{
 });
 $('cRecibido').oninput=e=>{fmtInput(e);updCobro()};$('cCliente').oninput=updCobro;
 $('cCancel').onclick=()=>$('dlgCobro').close();
-$('btnCobrar').onclick=openCobro;
+$('dlgCobro').addEventListener('close',()=>{cobroMesa=null});
+$('btnCobrar').onclick=()=>openCobro(null);
 $('cOk').onclick=()=>{
-  const t=cartTotal(),r=num($('cRecibido').value);
-  const v={id:Date.now(),fecha:new Date().toISOString(),lineas:cart.map(l=>{const pr=items.find(i=>i.codigo===l.codigo);return {...l,costo:pr?(pr.costo||0):0}}),total:t,pago,tipo:modo,
+  const t=totalC(),r=num($('cRecibido').value);
+  const v={id:Date.now(),fecha:new Date().toISOString(),lineas:lineasC().map(l=>{const pr=items.find(i=>i.codigo===l.codigo);return {...l,costo:pr?(pr.costo||0):0}}),total:t,pago,tipo:cobroMesa?'final':modo,
     cliente:(pago==='fiado'||pago==='obsequio')?$('cCliente').value.trim():''};
   if(pago==='fiado')v.pagado=false;
-  cart.forEach(l=>{const p=items.find(i=>i.codigo===l.codigo);if(p)p.stock=Math.max(0,p.stock-l.cant)});
+  lineasC().forEach(l=>{const p=items.find(i=>i.codigo===l.codigo);if(p)p.stock=Math.max(0,p.stock-l.cant)});
   ventas.push(v);save(KV,ventas);save(KEY,items);
   const cambio=pago==='efectivo'&&r>t?' · Cambio '+money(r-t):'';
-  cart=[];$('dlgCobro').close();renderAll();toast('Venta registrada'+cambio);
+  if(cobroMesa){const id=cobroMesa.id;mesas=mesas.filter(x=>x.id!==id);save(MSK,mesas);cobroMesa=null;mAbierta=null;$('dlgMesaV').close()}else cart=[];
+  $('dlgCobro').close();renderAll();toast('Venta registrada'+cambio);
+};
+
+/* ---------- Mesas ---------- */
+const mTotal=m=>(m.lineas||[]).reduce((s,l)=>s+l.precio*l.cant,0);
+$('btnMesa').onclick=()=>{
+  if(!cart.length||modo!=='final')return;
+  mSel=null;const o=$('mOpc');o.innerHTML='';
+  for(let n=1;n<=5;n++){const b=h('button','chip','Mesa '+n);b.disabled=mesas.some(m=>m.n===n);
+    b.onclick=()=>{mSel=n;[...o.children].forEach(c=>c.classList.toggle('on',c===b));$('mOk').disabled=false};o.appendChild(b)}
+  $('mOk').disabled=true;$('dlgMesa').showModal();
+};
+$('mCancel').onclick=()=>$('dlgMesa').close();
+$('mOk').onclick=()=>{
+  if(!mSel||mesas.some(m=>m.n===mSel))return;
+  mesas.push({id:'mesa'+mSel,n:mSel,nombre:'Mesa '+mSel,abierta:new Date().toISOString(),lineas:cart.map(l=>({codigo:l.codigo,nombre:l.nombre,precio:l.precio,cant:l.cant}))});
+  save(MSK,mesas);cart=[];$('dlgMesa').close();renderAll();toast('Mesa '+mSel+' abierta');
+};
+function abrirMesa(id){mAbierta=id;$('mvq').value='';renderMesaV();if(!$('dlgMesaV').open)$('dlgMesaV').showModal()}
+function renderMesaV(){
+  const d=$('dlgMesaV');if(mAbierta==null)return;
+  const m=mesas.find(x=>x.id===mAbierta);
+  if(!m){mAbierta=null;if(d.open)d.close();return}
+  $('mvTit').textContent=m.nombre;
+  const q=$('mvq').value.trim().toLowerCase(),r=$('mvres');r.innerHTML='';
+  if(q){
+    items.filter(i=>(i.nombre+' '+i.categoria+' '+i.codigo).toLowerCase().includes(q)).slice(0,5).forEach(p=>{
+      const el=h('div','item'),info=h('div','info');
+      info.append(h('b',0,p.nombre),h('small',0,money(p.precio)+' · stock '+p.stock));
+      info.onclick=()=>{const l=m.lineas.find(x=>x.codigo===p.codigo);if(l)l.cant++;else m.lineas.push({codigo:p.codigo,nombre:p.nombre,precio:p.precio,cant:1});$('mvq').value='';save(MSK,mesas);renderAll()};
+      el.appendChild(info);r.appendChild(el);
+    });
+    if(!r.children.length)r.appendChild(h('div','empty','Ningún producto coincide.'));
+  }
+  const L=$('mvLin');L.innerHTML='';
+  m.lineas.forEach(l=>{
+    const el=h('div','item'),info=h('div','info'),st=h('div','stock'),mn=h('button',0,'−'),n=h('span',0,l.cant),pl=h('button',0,'+');
+    info.append(h('b',0,l.nombre),h('small',0,money(l.precio)+' × '+l.cant+' = '+money(l.precio*l.cant)));
+    mn.onclick=()=>{l.cant--;if(l.cant<=0)m.lineas=m.lineas.filter(x=>x!==l);save(MSK,mesas);renderAll()};
+    pl.onclick=()=>{l.cant++;save(MSK,mesas);renderAll()};
+    st.append(mn,n,pl);el.append(info,st);L.appendChild(el);
+  });
+  if(!m.lineas.length)L.appendChild(h('div','empty','Esta mesa aún no tiene productos.'));
+  $('mvTot').textContent='Total '+money(mTotal(m));$('mvCobrar').disabled=!m.lineas.length;
+}
+$('mvq').oninput=renderMesaV;
+$('dlgMesaV').addEventListener('close',()=>{mAbierta=null});
+$('mvCerrar').onclick=()=>$('dlgMesaV').close();
+$('mvCobrar').onclick=()=>{const m=mesas.find(x=>x.id===mAbierta);if(m)openCobro(m)};
+$('mvCancelar').onclick=()=>{
+  const m=mesas.find(x=>x.id===mAbierta);if(!m||!confirm('¿Cancelar '+m.nombre+'? No se registra venta ni se toca el stock.'))return;
+  mesas=mesas.filter(x=>x.id!==m.id);save(MSK,mesas);$('dlgMesaV').close();renderAll();toast(m.nombre+' cancelada');
 };
 
 /* ---------- Productos ---------- */
@@ -755,11 +838,12 @@ $('btnCsvV').onclick=()=>{
 /* ---------- Nube (Firebase) y respaldo JSON ---------- */
 const FB={apiKey:"AIzaSyB2bin2Ky9d_juuMsCE8h1ZEeFC-C6Zqyk",authDomain:"oromiel-app.firebaseapp.com",databaseURL:"https://oromiel-app-default-rtdb.firebaseio.com",projectId:"oromiel-app",storageBucket:"oromiel-app.firebasestorage.app",messagingSenderId:"864352758578",appId:"1:864352758578:web:47bd52fc53702aee64452b"};
 const NK='pos_nube_v1',RK='pos_ultimo_respaldo';
-let db=null,usuario=null,refs=[],listo={p:false,v:false,m:false},conectado=false,errNube=false;
+let db=null,usuario=null,refs=[],listo={p:false,v:false,m:false,t:false},conectado=false,errNube=false;
 let nube;try{nube=JSON.parse(localStorage.getItem(NK))||{p:{},v:{}}}catch(e){nube={p:{},v:{}}}
-nube.m=nube.m||{};
+nube.m=nube.m||{};nube.t=nube.t||{};
 const kP=c=>encodeURIComponent(c).replace(/\./g,'%2E'),kPr=r=>kP(r.codigo),kV=r=>String(r.id);
-const listoTodo=()=>listo.p&&listo.v&&listo.m;
+const listoTodo=()=>listo.p&&listo.v&&listo.m&&listo.t;
+const COL={p:{arr:()=>items,kf:kPr,pref:'pos/productos/'},v:{arr:()=>ventas,kf:kV,pref:'pos/ventas/'},m:{arr:()=>movs,kf:kV,pref:'pos/movimientos/'},t:{arr:()=>mesas,kf:kV,pref:'pos/mesas/'}};
 function est(x){
   if(Array.isArray(x))return '['+x.map(est).join(',')+']';
   if(x&&typeof x==='object')return '{'+Object.keys(x).filter(k=>x[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+est(x[k])).join(',')+'}';
@@ -767,7 +851,7 @@ function est(x){
 }
 /* Cambios locales que la nube aún no confirmó (n = 'p' productos | 'v' ventas) */
 function difs(n){
-  const arr=n==='p'?items:n==='v'?ventas:movs,kf=n==='p'?kPr:kV,m=nube[n],pref=n==='p'?'pos/productos/':n==='v'?'pos/ventas/':'pos/movimientos/',up={},vis=new Set();
+  const C=COL[n],arr=C.arr(),kf=C.kf,m=nube[n],pref=C.pref,up={},vis=new Set();
   arr.forEach(r=>{const k=kf(r);vis.add(k);if(m[k]!==est(r))up[pref+k]=JSON.parse(JSON.stringify(r))});
   Object.keys(m).forEach(k=>{if(!vis.has(k))up[pref+k]=null});
   return up;
@@ -779,7 +863,7 @@ function estado(){
 }
 /* Llega un cambio de la nube: la nube manda, pero se reaplican mis cambios aún sin confirmar */
 function proc(n,val){
-  const pend=difs(n),pref=n==='p'?'pos/productos/':n==='v'?'pos/ventas/':'pos/movimientos/',kf=n==='p'?kPr:kV;
+  const pend=difs(n),pref=COL[n].pref,kf=COL[n].kf;
   const arr=val?Object.values(val):[],m={};
   Object.keys(val||{}).forEach(k=>m[k]=est(val[k]));
   nube[n]=m;
@@ -787,7 +871,7 @@ function proc(n,val){
     const k=path.slice(pref.length),i=arr.findIndex(r=>kf(r)===k);
     if(pend[path]===null){if(i>=0)arr.splice(i,1)}else if(i>=0)arr[i]=pend[path];else arr.push(pend[path]);
   });
-  if(n==='p'){items=arr;saveLocal(KEY,items)}else if(n==='v'){ventas=arr;saveLocal(KV,ventas)}else{movs=arr;saveLocal(MK,movs)}
+  if(n==='p'){items=arr;saveLocal(KEY,items)}else if(n==='v'){ventas=arr;saveLocal(KV,ventas)}else if(n==='t'){arr.forEach(x=>{x.lineas=x.lineas||[]});mesas=arr;saveLocal(MSK,mesas)}else{movs=arr;saveLocal(MK,movs)}
   try{localStorage.setItem(NK,JSON.stringify(nube))}catch(e){}
   listo[n]=true;estado();renderAll();
   if(listoTodo()){subir();revisarRespaldo()}
@@ -795,20 +879,20 @@ function proc(n,val){
 function subir(){clearTimeout(subir.t);subir.t=setTimeout(subirYa,200)}
 function subirYa(){
   if(!db||!usuario||!listoTodo())return;
-  const up=Object.assign(difs('p'),difs('v'),difs('m'));
+  const up=Object.assign(difs('p'),difs('v'),difs('m'),difs('t'));
   if(!Object.keys(up).length)return;
   db.ref().update(up).then(()=>{errNube=false;estado()}).catch(()=>{errNube=true;estado();toast('La nube no guardó. Exporta un respaldo.')});
 }
 setInterval(subirYa,30000);
 function arrancar(){
   if(refs.length)return;
-  const a=db.ref('pos/productos'),b=db.ref('pos/ventas'),c=db.ref('.info/connected'),d=db.ref('pos/movimientos');
+  const a=db.ref('pos/productos'),b=db.ref('pos/ventas'),c=db.ref('.info/connected'),d=db.ref('pos/movimientos'),e=db.ref('pos/mesas');
   a.on('value',s=>proc('p',s.val()),()=>{errNube=true;estado()});
   b.on('value',s=>proc('v',s.val()),()=>{errNube=true;estado()});
   c.on('value',s=>{conectado=!!s.val();estado()});
-  d.on('value',s=>proc('m',s.val()),()=>{errNube=true;estado()});refs=[a,b,c,d];
+  d.on('value',s=>proc('m',s.val()),()=>{errNube=true;estado()});e.on('value',s=>proc('t',s.val()),()=>{errNube=true;estado()});refs=[a,b,c,d,e];
 }
-function detener(){if(refL){refL.off();refL=null}refs.forEach(r=>r.off());refs=[];listo={p:false,v:false,m:false}}
+function detener(){if(refL){refL.off();refL=null}refs.forEach(r=>r.off());refs=[];listo={p:false,v:false,m:false,t:false}}
 function iniciarNube(){
   if(typeof firebase==='undefined'){estado();return}
   firebase.initializeApp(FB);db=firebase.database();
@@ -1162,7 +1246,7 @@ function pCargar(){
   const n=pNota(pDia);
   $('pTxt').value=n?n.texto:'';pSucio=false;
   $('pTit').textContent=new Date(pDia+'T12:00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
-  $('pBorrar').hidden=!n;
+  $('pBorrar').hidden=!n;$('pConfirmar').hidden=!n;
 }
 function renderPedidos(){
   if(tab!=='pedidos')return;
@@ -1199,6 +1283,7 @@ function renderPedidos(){
 }
 $('pTxt').addEventListener('input',()=>{pSucio=true});
 $('pGuardar').onclick=()=>{pGuardar(false);renderPedidos()};
+$('pConfirmar').onclick=()=>toast('Entrega confirmada (informativo). Registra la venta desde Vender.');
 $('pBorrar').onclick=()=>{
   if(!pNota(pDia)||!confirm('¿Borrar la nota de este día?'))return;
   $('pTxt').value='';pGuardar(true);toast('Nota borrada');pCargar();renderPedidos();
@@ -1211,14 +1296,14 @@ function pAvisoVisto(k){try{localStorage.setItem(PAK,k)}catch(e){}}
 function revisarAvisoPedidos(){
   const el=$('pAviso');if(!el)return;
   const k=pManana(),n=pNota(k);
-  let visto='';try{visto=localStorage.getItem(PAK)||''}catch(e){}
-  if(!n||visto===k||$('login').hidden===false||(tab==='pedidos'&&pDia===k)){el.hidden=true;return}
-  $('pAvTit').textContent='📅 Mañana ('+new Date(k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})+') tienes pendientes';
+  if(!n||$('login').hidden===false){el.hidden=true;return}
+  const c=String(n.texto).split('\n').filter(l=>l.trim()).length;
+  $('pAvTit').textContent='📅 Pendiente para mañana ('+new Date(k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})+') · '+c+(c===1?' pendiente':' pendientes');
   $('pAvTxt').textContent=n.texto;
   el.hidden=false;
 }
-$('pAvOk').onclick=()=>{pAvisoVisto(pManana());$('pAviso').hidden=true};
-$('pAvVer').onclick=()=>{const k=pManana();pAvisoVisto(k);setTab('pedidos');pIr(k)};
+$('pAviso').onclick=e=>{e.stopPropagation();$('pAviso').classList.toggle('cerr')};
+document.addEventListener('click',e=>{if(!$('pAviso').contains(e.target))$('pAviso').classList.add('cerr')});
 setInterval(revisarAvisoPedidos,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarAvisoPedidos()});
 
