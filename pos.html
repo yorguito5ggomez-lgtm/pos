@@ -36,6 +36,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .cell.wide small{color:var(--bg);opacity:.75}
 .pend{border:1px solid var(--ac);border-radius:10px;padding:10px;margin:10px 0}
 .pend .item{border-color:var(--bd)}
+.paviso{background:var(--card);margin:8px 0}.paviso b{display:block}#pAvTxt{white-space:pre-wrap;max-height:140px;overflow:auto;margin-top:6px}
 .ghost{margin-top:14px;width:100%}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--bd)}
 .bar .in{max-width:640px;margin:auto;display:flex;gap:8px}
@@ -177,6 +178,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <button data-t="pedidos">📅 Pedidos</button>
   <button data-t="metricas">Métricas</button>
 </div>
+<div class="pend paviso" id="pAviso" hidden><b id="pAvTit"></b><div id="pAvTxt"></div><div class="pbtns"><button type="button" class="gp" id="pAvVer">Ver</button><button type="button" id="pAvOk">Entendido</button></div></div>
 
 <section id="vVender">
   <input id="vq" type="search" placeholder="Buscar producto para agregar">
@@ -414,7 +416,7 @@ function setTab(t){
   renderAll();
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
-function renderAll(){renderCart();renderList();renderVentas();renderConta();renderPedidos();renderMetricas();renderBar();
+function renderAll(){renderCart();renderList();renderVentas();renderConta();renderPedidos();renderMetricas();renderBar();revisarAvisoPedidos();
   $('sub').textContent=items.length+(items.length===1?' producto registrado':' productos registrados');}
 function renderBar(){
   $('bar').hidden=tab==='ventas'||tab==='conta'||tab==='metricas'||tab==='pedidos';
@@ -1201,6 +1203,24 @@ $('pBorrar').onclick=()=>{
   if(!pNota(pDia)||!confirm('¿Borrar la nota de este día?'))return;
   $('pTxt').value='';pGuardar(true);toast('Nota borrada');pCargar();renderPedidos();
 };
+
+/* ---------- Aviso un día antes: nota de Pedidos de mañana ---------- */
+const PAK='pos_ped_aviso';
+function pManana(){const m=new Date();m.setDate(m.getDate()+1);return dayKey(m)}
+function pAvisoVisto(k){try{localStorage.setItem(PAK,k)}catch(e){}}
+function revisarAvisoPedidos(){
+  const el=$('pAviso');if(!el)return;
+  const k=pManana(),n=pNota(k);
+  let visto='';try{visto=localStorage.getItem(PAK)||''}catch(e){}
+  if(!n||visto===k||$('login').hidden===false||(tab==='pedidos'&&pDia===k)){el.hidden=true;return}
+  $('pAvTit').textContent='📅 Mañana ('+new Date(k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})+') tienes pendientes';
+  $('pAvTxt').textContent=n.texto;
+  el.hidden=false;
+}
+$('pAvOk').onclick=()=>{pAvisoVisto(pManana());$('pAviso').hidden=true};
+$('pAvVer').onclick=()=>{const k=pManana();pAvisoVisto(k);setTab('pedidos');pIr(k)};
+setInterval(revisarAvisoPedidos,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarAvisoPedidos()});
 
 estado();
 window.addEventListener('load',iniciarNube);
