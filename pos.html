@@ -1160,15 +1160,15 @@ function renderMetricas(){
   const dk=new Set(vr.map(v=>dayKey(v.fecha)));
   movs.forEach(x=>{const k=dayKey(x.fecha);if((x.tipo==='gasto'&&!x.fijo||x.tipo==='ingreso')&&k>=mD&&k<=mH)dk.add(k)});
   const cd=[...dk].sort().reverse().map(k=>({k,...cuentaDia(k)}));
-  const S={vend:0,parva:0,G:0,t:0,liq:0,queda:0};
-  cd.forEach(c=>{S.vend+=c.r.vend;S.parva+=c.r.parva;S.G+=c.G;S.t+=c.t;S.liq+=c.liq;S.queda+=c.queda});
+  const S={vend:0,parva:0,G:0,t:0,liq:0,queda:0,otros:0};
+  cd.forEach(c=>{S.vend+=c.r.vend;S.parva+=c.r.parva;S.G+=c.G;S.t+=c.t;S.liq+=c.liq;S.queda+=c.queda;S.otros+=c.otros});
   const ht=h('div','note');ht.appendChild(h('b',0,'Historial de contabilidad'));box.appendChild(ht);
   const hf=h('div');resumen(hf,S,Pc);box.appendChild(hf);
   const dw=h('div');dw.style.overflowX='auto';
   const dt=h('table','tabla'),dh=dt.createTHead().insertRow(),db=dt.createTBody();dt.style.fontSize='12px';
-  ['Día','Ventas','Costos','Ganancia total',Pc+'%','Liquidar','Te queda'].forEach(x=>dh.appendChild(h('th',0,x)));
+  ['Día','Ventas','Costos','Ganancia total',Pc+'%','Liquidar',(100-Pc)+'%','Otros costos'].forEach(x=>dh.appendChild(h('th',0,x)));
   cd.forEach(c=>{const tr=db.insertRow();
-    [new Date(c.k+'T12:00:00').toLocaleDateString('es-CO',{day:'numeric',month:'short'}),money(c.r.vend),money(c.r.parva),money(c.G),money(c.t),money(c.liq),money(c.queda)].forEach(x=>tr.appendChild(h('td',0,x)));
+    [new Date(c.k+'T12:00:00').toLocaleDateString('es-CO',{day:'numeric',month:'short'}),money(c.r.vend),money(c.r.parva),money(c.G),money(c.t),money(c.liq),money(c.queda),money(c.otros)].forEach(x=>tr.appendChild(h('td',0,x)));
     if(c.G<0)tr.cells[3].className='ago'});
   dw.appendChild(dt);box.appendChild(dw);
   const pt=h('div','note');pt.appendChild(h('b',0,'Productos vendidos'));box.appendChild(pt);
@@ -1209,12 +1209,13 @@ function resumen(box,S,P){
   fila(box,'Ganancia total',money(S.G),'f-gan'+sg(S.G));
   fila(box,P+'%',money(S.t),'f-tra');
   fila(box,'Liquidar',money(S.liq),'f-sal'+sg(S.liq));
-  fila(box,'Te queda',money(S.queda),'f-neg'+sg(S.queda));
+  fila(box,(100-P)+'%',money(S.queda),'f-neg'+sg(S.queda));
+  fila(box,'Otros costos',money(S.otros),'f-cos');
 }
 function renderDia(D,P,titulo){
   const r=D.r,f=$('cFilas');f.innerHTML='';
   $('cTit').textContent=titulo;
-  resumen(f,{vend:r.vend,parva:r.parva,G:D.G,t:D.t,liq:D.liq,queda:D.queda},P);
+  resumen(f,{vend:r.vend,parva:r.parva,G:D.G,t:D.t,liq:D.liq,queda:D.queda,otros:D.otros},P);
   const av=$('cAviso');const avs=[];if(r.sin.size)avs.push('⚠️ Sin costo: '+[...r.sin].join(', '));av.hidden=!avs.length;av.textContent=avs.join(' · ');
   document.querySelectorAll('.mform').forEach(fm=>{
     const l=fm.querySelector('.lista');l.innerHTML='';
@@ -1299,7 +1300,7 @@ function cuentaDia(k){
   const r=contar(ventas.filter(v=>dayKey(v.fecha)===k)),G=gan(r),t=Math.round(G*pctT()/100);
   const del=tipo=>suma(movs.filter(x=>x.tipo===tipo&&!x.fijo&&dayKey(x.fecha)===k));
   const gv=del('gasto'),ing=del('ingreso');
-  return {r,G,t,gv,ing,pagT:del('trabajo'),liq:r.parva+t+ing-gv,queda:r.vend-r.parva-t};
+  return {r,G,t,gv,ing,pagT:del('trabajo'),liq:r.parva+t+ing-gv,queda:G-t,otros:r.costo-r.parva};
 }
 function txtPct(){$('rPct').textContent='💼 Parte del trabajo: '+pctT()+'% (cambiar)'}
 $('rPct').onclick=()=>{
@@ -1312,8 +1313,8 @@ $('cXls').onclick=()=>{
   const ds=new Set();
   ventas.forEach(v=>{const k=dayKey(v.fecha);if(k.slice(0,7)===cMes)ds.add(k)});
   movs.forEach(x=>{const k=dayKey(x.fecha);if(!ESP.includes(x.tipo)&&k.slice(0,7)===cMes)ds.add(k)});
-  const rows=[['Fecha','Ventas','Costos','Ganancia total',pctT()+'%','Liquidar','Te queda','Gastos variables','Ingresos variables','Pago del trabajo']];
-  [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.r.vend,c.r.parva,c.G,c.t,c.liq,c.queda,c.gv,c.ing,c.pagT])});
+  const rows=[['Fecha','Ventas','Costos','Ganancia total',pctT()+'%','Liquidar',(100-pctT())+'%','Otros costos','Gastos variables','Ingresos variables','Pago del trabajo']];
+  [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.r.vend,c.r.parva,c.G,c.t,c.liq,c.queda,c.otros,c.gv,c.ing,c.pagT])});
   rows.push([]);rows.push(['Fecha','Tipo','Detalle','Medio','Valor']);
   movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
   download('contabilidad_'+cMes+'.csv',rows);
