@@ -172,6 +172,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .bar .mesabtn{flex:1;font-weight:700}
 #dlgMesaV .big{margin:10px 0}
 #dlgMesaV .btns button{flex:1}
+#cDestino>summary{font-weight:700;cursor:pointer;padding:10px 2px}
 </style>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -204,6 +205,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <button id="btnEtq">🏷️ Etiquetas</button>
   </div>
   <input id="q" type="search" placeholder="Buscar por nombre, categoría o código">
+  <button class="ghost" id="btnSin" type="button" style="margin-top:8px"></button>
   <div id="list"></div>
   <button class="ghost" id="btnCsvP">Exportar productos a Excel</button>
 </section>
@@ -226,7 +228,10 @@ input[type=checkbox]{width:auto;margin-right:8px}
 <section id="vConta" hidden>
   <div id="cal"></div>
   <div class="note"><b id="cTit"></b></div>
-  <div id="cFilas"></div>
+  <details id="cDestino" open><summary>Destino de ingresos</summary>
+    <div id="cFilas"></div>
+    <div id="cDest"></div>
+  </details>
   <div class="pend" id="cAviso" hidden></div>
   <div id="cSaldo"></div>
   <div class="note"><b>Productos vendidos</b></div>
@@ -295,8 +300,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   </div>
   <div id="fWarn"></div>
   <label for="fStock">Stock</label><input id="fStock" type="number" inputmode="numeric" min="0">
-  <label for="fCat">Categoría</label><input id="fCat" list="cats" autocomplete="off">
-  <datalist id="cats"></datalist>
+  <label for="fCat">Categoría</label><select id="fCat"></select>
   <div class="btns">
     <button class="d" id="dDel" type="button">Borrar</button>
     <button id="dCancel" type="button">Cancelar</button>
@@ -388,6 +392,13 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <div class="btns"><button class="p" id="lgOk" type="button">Entrar</button></div>
   </div>
 </div>
+<dialog id="dlgCats">
+  <b>Categorías</b>
+  <div class="note">Se usan en los productos y en “Destino de ingresos”.</div>
+  <div id="catLista"></div>
+  <input id="catNew" placeholder="Nueva categoría" autocomplete="off">
+  <div class="btns"><button class="p" id="catAdd" type="button">Agregar</button><button id="catClose" type="button">Cerrar</button></div>
+</dialog>
 <dialog id="dlgResp">
   <b>Respaldo y cuenta</b>
   <div class="note" id="rInfo"></div>
@@ -397,6 +408,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <button id="rLector" type="button">📱 Usar este equipo como lector</button>
     <button id="rRecibe" type="button"></button>
     <button id="rPct" type="button"></button>
+    <button id="rCats" type="button">🏷️ Categorías</button>
     <button class="d" id="rOut" type="button">Cerrar sesión</button>
     <button id="rClose" type="button">Cerrar</button>
   </div>
@@ -600,7 +612,9 @@ $('mvCancelar').onclick=()=>{
 /* ---------- Productos ---------- */
 function renderList(){
   const q=$('q').value.trim().toLowerCase();
-  const rows=items.filter(i=>!q||[i.nombre,i.categoria,i.codigo].join(' ').toLowerCase().includes(q))
+  const sin=items.filter(i=>!catDe(i)).length;if(soloSin&&!sin)soloSin=false;
+  $('btnSin').textContent=soloSin?'Ver todos los productos':'Ver solo sin categoría ('+sin+')';
+  const rows=items.filter(i=>(!q||[i.nombre,i.categoria,i.codigo].join(' ').toLowerCase().includes(q))&&(!soloSin||!catDe(i)))
     .sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
   const list=$('list');list.innerHTML='';
   if(!rows.length)list.appendChild(h('div','empty',items.length?'Nada coincide con tu búsqueda.':'Aún no hay productos. Toca “Escanear producto” para registrar el primero.'));
@@ -615,9 +629,13 @@ function renderList(){
     const ed=h('button','ed','✏️');ed.setAttribute('aria-label','Editar');ed.onclick=()=>{addAfter=false;openForm(i.codigo)};
     st.append(m,n,p);el.append(info,ed,st);list.appendChild(el);
   });
-  $('cats').innerHTML='';
-  [...new Set(items.map(i=>i.categoria).filter(Boolean))].forEach(c=>{const o=document.createElement('option');o.value=c;$('cats').appendChild(o)});
 }
+var soloSin=false;
+$('btnSin').onclick=()=>{soloSin=!soloSin;renderList()};
+function nz(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
+function cats(){try{const c=movs.find(x=>x.id==='cats');if(c&&Array.isArray(c.lista)&&c.lista.length)return c.lista}catch(e){}return ['Bebidas','Parva','Desayunos','Otros']}
+function catDe(p){if(!p)return '';const n=nz(p.categoria);return cats().find(c=>nz(c)===n)||''}
+function fillCat(sel,v){sel.innerHTML='';[['','Sin asignar']].concat(cats().map(k=>[k,k])).forEach(a=>{const o=document.createElement('option');o.value=a[0];o.textContent=a[1];sel.appendChild(o)});sel.value=catDe({categoria:v})}
 $('q').oninput=renderList;
 function openForm(codigo){
   codigo=String(codigo).trim();if(!codigo)return;
@@ -625,7 +643,7 @@ function openForm(codigo){
   $('dTitle').textContent=ex?'Editar producto':'Producto nuevo';
   $('dCode').textContent='Código: '+codigo;
   $('fNombre').value=ex?ex.nombre:'';$('fPrecio').value=ex?fmtN(ex.precio):'';$('fMayor').value=ex&&ex.precioMayor>0?fmtN(ex.precioMayor):'';$('fCosto').value=ex&&ex.costo>0?fmtN(ex.costo):'';pcts();avisoForm();
-  $('fStock').value=ex?ex.stock:'';$('fCat').value=ex?ex.categoria:'';
+  $('fStock').value=ex?ex.stock:'';fillCat($('fCat'),ex?ex.categoria:'');
   $('dDel').hidden=!ex;$('dlg').showModal();
   if(!ex)setTimeout(()=>$('fNombre').focus(),50);
 }
@@ -1071,7 +1089,7 @@ let cDia=dayKey(new Date()),cMes=cDia.slice(0,7);
 const gan=r=>r.vend-r.costo-r.obs;
 const pctC=(g,c)=>c>0?String(Math.round(g/c*1000)/10).replace('.',',')+'%':'—';
 function contar(vs){
-  const r={vend:0,costo:0,obs:0,uds:0,n:vs.length,cobr:0,fiado:0,fin:{v:0,c:0},may:{v:0,c:0},prod:{},est:new Set(),sin:new Set()};
+  const r={cat:{},vend:0,costo:0,obs:0,uds:0,n:vs.length,cobr:0,fiado:0,fin:{v:0,c:0},may:{v:0,c:0},prod:{},est:new Set(),sin:new Set()};
   vs.forEach(v=>{
     const obs=v.pago==='obsequio',t=v.tipo==='mayor'?r.may:r.fin;let rev=0;
     v.lineas.forEach(l=>{
@@ -1081,6 +1099,7 @@ function contar(vs){
       if(!(c>0))r.sin.add(l.nombre);
       const ing=obs?0:l.precio*l.cant,cos=c*l.cant;
       rev+=ing;r.uds+=l.cant;
+      {const ck=catDe(pr)||'Sin asignar',cq=r.cat[ck]||(r.cat[ck]={v:0,c:0});cq.v+=ing;cq.c+=cos}
       if(obs)r.obs+=cos;else{r.vend+=ing;r.costo+=cos;t.v+=ing;t.c+=cos}
       const q=r.prod[l.codigo]||(r.prod[l.codigo]={nombre:l.nombre,u:0,v:0,c:0});
       q.u+=l.cant;q.v+=ing;q.c+=cos;
@@ -1150,6 +1169,8 @@ function renderMetricas(){
   fila(hf,'Costos',money(S.cos),'f-cos');fila(hf,'Ganancia',money(S.G),'f-gan'+(S.G<0?' neg':''));
   fila(hf,Pc+'%',money(S.t),'f-tra');fila(hf,(100-Pc)+'%',money(S.n),'f-neg');fila(hf,'Ventas',money(R.vend),'f-ven');
   box.appendChild(hf);
+  const dm=h('div','note');dm.appendChild(h('b',0,'Destino de ingresos'));box.appendChild(dm);
+  const df=h('div');destinoRows(df,R,S.t,Pc);box.appendChild(df);
   const dw=h('div');dw.style.overflowX='auto';
   const dt=h('table','tabla'),dh=dt.createTHead().insertRow(),db=dt.createTBody();dt.style.fontSize='12px';
   ['Día','Costos','Ganancia',Pc+'%',(100-Pc)+'%','Ventas'].forEach(x=>dh.appendChild(h('th',0,x)));
@@ -1188,6 +1209,17 @@ $('mHasta').addEventListener('change',e=>{if(e.target.value){mH=e.target.value;r
 
 /* Contabilidad: resumen simple del día */
 function fila(box,t,v,cls){const d=h('div','fila '+cls);d.append(h('span',0,t),h('b',0,v));box.appendChild(d)}
+function destinoRows(box,R,T,P){
+  const ks=cats().concat(['Sin asignar']).filter(k=>R.cat[k]&&(R.cat[k].v||R.cat[k].c));let rest=T;
+  if(!ks.length){box.appendChild(h('div','mvacio','Sin ventas.'));return}
+  ks.forEach((k,i)=>{
+    const q=R.cat[k],G=q.v-q.c,t=i===ks.length-1?rest:Math.round(G*P/100),n=k.toLowerCase();rest-=t;
+    fila(box,'Costos '+n,money(q.c),'f-cos');
+    fila(box,'Ganancia '+n,money(G),'f-gan'+(G<0?' neg':''));
+    fila(box,P+'% '+n,money(t),'f-tra');
+    fila(box,(100-P)+'% '+n,money(G-t),'f-neg');
+  });
+}
 function renderDia(D,P,titulo){
   const r=D.r,f=$('cFilas');f.innerHTML='';
   $('cTit').textContent=titulo;
@@ -1196,6 +1228,7 @@ function renderDia(D,P,titulo){
   fila(f,'Ganancia',money(D.G),'f-gan'+(D.G<0?' neg':''));
   fila(f,'Costos',money(r.costo+r.obs),'f-cos');
   fila(f,'Ventas',money(r.vend),'f-ven');
+  const dz=$('cDest');dz.innerHTML='';destinoRows(dz,r,D.t,P);
   const av=$('cAviso');av.hidden=!r.sin.size;av.textContent=r.sin.size?'⚠️ Sin costo: '+[...r.sin].join(', '):'';
   document.querySelectorAll('.mform').forEach(fm=>{
     const l=fm.querySelector('.lista');l.innerHTML='';
@@ -1241,6 +1274,29 @@ const MK='movs_v1';
 const TM={gasto:'Gasto',compra:'Compra de mercancía',activo:'Activo (equipo o mejora)',retiro:'Retiro del dueño',aporte:'Aporte del dueño',ingreso:'Ingreso variable',trabajo:'Pago del trabajo',pagoprov:'Pago a proveedor'};
 const ESP=['cierre','apertura','config','pedido'];
 let movs=load(MK);
+function setCats(l){movs=movs.filter(x=>x.id!=='cats');movs.push({id:'cats',tipo:'config',fecha:new Date().toISOString(),lista:l});save(MK,movs)}
+function renderCats(){
+  const l=$('catLista');l.innerHTML='';
+  cats().forEach(k=>{
+    const n=items.filter(i=>catDe(i)===k).length,el=h('div','item'),info=h('div','info'),ed=h('button','ed','✏️'),del=h('button','ed','🗑️');
+    info.append(h('b',0,k),h('small',0,n+(n===1?' producto':' productos')));ed.type=del.type='button';
+    ed.onclick=()=>{
+      const v=(prompt('Nuevo nombre de la categoría',k)||'').trim();if(!v||v===k)return;
+      if(nz(v)==='sin asignar'||cats().some(c=>c!==k&&nz(c)===nz(v)))return toast('Ya existe esa categoría');
+      items.forEach(i=>{if(catDe(i)===k)i.categoria=v});setCats(cats().map(c=>c===k?v:c));save(KEY,items);renderCats();renderAll();
+    };
+    del.onclick=()=>{
+      if(cats().length<2)return toast('Debe quedar al menos una categoría');
+      if(!confirm('¿Borrar “'+k+'”?'+(n?' '+n+(n===1?' producto quedará':' productos quedarán')+' sin asignar.':'')))return;
+      items.forEach(i=>{if(catDe(i)===k)i.categoria=''});setCats(cats().filter(c=>c!==k));save(KEY,items);renderCats();renderAll();
+    };
+    el.append(info,ed,del);l.appendChild(el);
+  });
+}
+$('catAdd').onclick=()=>{const v=$('catNew').value.trim();if(!v)return;if(nz(v)==='sin asignar'||cats().some(c=>nz(c)===nz(v)))return toast('Ya existe esa categoría');setCats(cats().concat([v]));$('catNew').value='';renderCats();renderAll()};
+$('catNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('catAdd').click()}});
+$('catClose').onclick=()=>$('dlgCats').close();
+$('rCats').onclick=()=>{$('dlgResp').close();renderCats();$('dlgCats').showModal()};
 const suma=a=>a.reduce((s,x)=>s+x.monto,0);
 function borrarMov(x){
   if(!confirm(x.tipo==='compra'?'¿Borrar esta compra? Se resta la cantidad del stock (el costo del producto no se revierte).':'¿Borrar este registro?'))return;
