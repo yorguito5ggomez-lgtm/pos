@@ -389,7 +389,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
 </div>
 <dialog id="dlgCats">
   <b>Categorías</b>
-  <div class="note">Se usan en los productos. Los “Costos” de Contabilidad suman el costo de todos los productos, excepto los de la categoría “Bebidas frías”.</div>
+  <div class="note">Se usan en los productos. Los “Costos” de Contabilidad suman el costo de los productos de las categorías con la casilla “Costos” marcada. Desmárcala para excluir una categoría.</div>
   <div id="catLista"></div>
   <input id="catNew" placeholder="Nueva categoría" autocomplete="off">
   <div class="btns"><button class="p" id="catAdd" type="button">Agregar</button><button id="catClose" type="button">Cerrar</button></div>
@@ -1084,6 +1084,7 @@ let cDia=dayKey(new Date()),cMes=cDia.slice(0,7);
 const gan=r=>r.vend-r.costo;
 const pctC=(g,c)=>c>0?String(Math.round(g/c*1000)/10).replace('.',',')+'%':'—';
 function contar(vs){
+  const exc=exCats().map(nz);
   const r={cat:{},vend:0,costo:0,obs:0,uds:0,parva:0,sinCat:new Set(),n:vs.length,cobr:0,fiado:0,fin:{v:0,c:0},may:{v:0,c:0},prod:{},est:new Set(),sin:new Set()};
   vs.forEach(v=>{
     const obs=v.pago==='obsequio',t=v.tipo==='mayor'?r.may:r.fin;let rev=0;
@@ -1095,7 +1096,7 @@ function contar(vs){
       const ing=obs?0:l.precio*l.cant,cos=c*l.cant;
       rev+=ing;r.uds+=l.cant;
       {const ck=catDe(pr)||'Sin asignar',cq=r.cat[ck]||(r.cat[ck]={v:0,c:0});cq.v+=ing;cq.c+=cos}
-      if(obs)r.obs+=cos;else{r.vend+=ing;r.costo+=cos;t.v+=ing;t.c+=cos;const k=nz(catDe(pr));if(k!=='bebidas frias')r.parva+=cos}
+      if(obs)r.obs+=cos;else{r.vend+=ing;r.costo+=cos;t.v+=ing;t.c+=cos;const k=nz(catDe(pr));if(!exc.includes(k))r.parva+=cos}
       const q=r.prod[l.codigo]||(r.prod[l.codigo]={nombre:l.nombre,u:0,v:0,c:0});
       q.u+=l.cant;q.v+=ing;q.c+=cos;
     });
@@ -1257,7 +1258,8 @@ const MK='movs_v1';
 const TM={gasto:'Gasto',compra:'Compra de mercancía',activo:'Activo (equipo o mejora)',retiro:'Retiro del dueño',aporte:'Aporte del dueño',ingreso:'Ingreso variable',trabajo:'Pago del trabajo',pagoprov:'Pago a proveedor'};
 const ESP=['cierre','apertura','config','pedido'];
 let movs=load(MK);
-function setCats(l){movs=movs.filter(x=>x.id!=='cats');movs.push({id:'cats',tipo:'config',fecha:new Date().toISOString(),lista:l});save(MK,movs)}
+function exCats(){const c=movs.find(x=>x.id==='cats');return c&&Array.isArray(c.sinCosto)?c.sinCosto:['Bebidas frías']}
+function setCats(l,ex){if(ex===undefined)ex=exCats();movs=movs.filter(x=>x.id!=='cats');movs.push({id:'cats',tipo:'config',fecha:new Date().toISOString(),lista:l,sinCosto:ex});save(MK,movs)}
 function renderCats(){
   const l=$('catLista');l.innerHTML='';
   cats().forEach(k=>{
@@ -1266,14 +1268,17 @@ function renderCats(){
     ed.onclick=()=>{
       const v=(prompt('Nuevo nombre de la categoría',k)||'').trim();if(!v||v===k)return;
       if(nz(v)==='sin asignar'||cats().some(c=>c!==k&&nz(c)===nz(v)))return toast('Ya existe esa categoría');
-      items.forEach(i=>{if(catDe(i)===k)i.categoria=v});setCats(cats().map(c=>c===k?v:c));save(KEY,items);renderCats();renderAll();
+      items.forEach(i=>{if(catDe(i)===k)i.categoria=v});setCats(cats().map(c=>c===k?v:c),exCats().map(c=>c===k?v:c));save(KEY,items);renderCats();renderAll();
     };
     del.onclick=()=>{
       if(cats().length<2)return toast('Debe quedar al menos una categoría');
       if(!confirm('¿Borrar “'+k+'”?'+(n?' '+n+(n===1?' producto quedará':' productos quedarán')+' sin asignar.':'')))return;
-      items.forEach(i=>{if(catDe(i)===k)i.categoria=''});setCats(cats().filter(c=>c!==k));save(KEY,items);renderCats();renderAll();
+      items.forEach(i=>{if(catDe(i)===k)i.categoria=''});setCats(cats().filter(c=>c!==k),exCats().filter(c=>c!==k));save(KEY,items);renderCats();renderAll();
     };
-    el.append(info,ed,del);l.appendChild(el);
+    const chk=document.createElement('input');chk.type='checkbox';chk.checked=!exCats().includes(k);chk.title='Cuenta en costos';chk.setAttribute('aria-label','Suma en costos: '+k);
+    chk.onchange=()=>{setCats(cats(),chk.checked?exCats().filter(c=>c!==k):exCats().concat([k]));renderCats();renderAll()};
+    const lb=h('label',0,'');lb.style.cssText='display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;margin:0;white-space:nowrap';chk.style.cssText='width:20px;height:20px;margin:0';lb.append(chk,document.createTextNode('Costos'));
+    el.append(info,lb,ed,del);l.appendChild(el);
   });
 }
 $('catAdd').onclick=()=>{const v=$('catNew').value.trim();if(!v)return;if(nz(v)==='sin asignar'||cats().some(c=>nz(c)===nz(v)))return toast('Ya existe esa categoría');setCats(cats().concat([v]));$('catNew').value='';renderCats();renderAll()};
