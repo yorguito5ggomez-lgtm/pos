@@ -243,7 +243,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <div class="note"><b>Productos vendidos</b></div>
   <div id="cProd"></div>
   <form class="mform" data-tipo="costodir" autocomplete="off">
-    <b>Costos directos del día</b>
+    <b>Dinero en facturas del día</b>
     <div class="campos">
       <input name="concepto" placeholder="Concepto" aria-label="Concepto">
       <input name="valor" inputmode="numeric" placeholder="Valor" aria-label="Valor">
@@ -1915,7 +1915,7 @@ function renderMetricas(){
   const dk=new Set(vr.map(v=>dayKey(v.fecha)));
   movs.forEach(x=>{const k=dayKey(x.fecha);if(TIPOS_CTA.includes(x.tipo)&&!x.fijo&&k>=mD&&k<=mH)dk.add(k)});
   const cd=[...dk].sort().reverse().map(k=>({k,...cuentaDia(k)}));
-  const S={IT:0,CD:0,UB:0,gv:0,gf:0,UO:0,t60:0,q40:0};
+  const S={IT:0,CD:0,UB:0,gv:0,gf:0,UO:0,t60:0,q40:0,fa:0,parva:0,rdTotal:0};
   cd.forEach(c=>Object.keys(S).forEach(q=>S[q]+=c[q]));
   const ht=h('div','note');ht.appendChild(h('b',0,'Historial de contabilidad'));box.appendChild(ht);
   const hf=h('div');resumen(hf,S,Pc,detRango(cd),'r:');box.appendChild(hf);
@@ -2011,7 +2011,8 @@ function detDia(D,P){
 /* Desglose de un rango de fechas: aporte de cada día */
 function detRango(cd){
   const f=key=>()=>cd.slice().sort((a,b)=>a.k<b.k?-1:1).filter(c=>c[key]).map(c=>[new Date(c.k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short'}),money(c[key])]);
-  return {it:f('IT'),cd:f('CD'),ub:f('UB'),gv:f('gv'),gf:f('gf'),uo:f('UO'),p1:f('t60'),p2:f('q40')};
+  return {it:f('IT'),cd:f('CD'),ub:f('UB'),gv:f('gv'),gf:f('gf'),uo:f('UO'),p1:f('t60'),p2:f('q40'),
+    rd:()=>{const s=q=>cd.reduce((a,c)=>a+c[q],0);return [['+ Costos de productos vendidos normales',money(s('parva'))],['− Dinero en facturas',money(s('fa'))],['+ '+pctT()+'% de la ganancia',money(s('t60'))],['Total',money(s('rdTotal')),'tot']]}};
 }
 function renderDia(D,P,titulo){
   const r=D.r,f=$('cFilas');f.innerHTML='';
@@ -2109,8 +2110,8 @@ function cuentaDia(k){
   const gvL=del('gasto'),gfL=del('gastofijo'),ogL=del('otrogasto');
   const cm=suma(man),fa=suma(faL),gv=suma(gvL),gf=suma(gfL),og=suma(ogL),P=pctT();
   const IT=r.vend,co=r.costo-r.parva,CD=r.costo+cm,UB=IT-CD,UO=UB-gv-gf,b60=Math.round(UO*P/100);
-  const t60=b60-og,nuevo=k>=CORTE||faL.length>0;
-  return {r,vs,IT,co,cm,CD,UB,gv,gf,UO,b60,og,t60,q40:UO-b60,fa,nuevo,rdTotal:r.parva-fa+t60,L:{man,faL,gvL,gfL,ogL}};
+  const t60=b60-og,nuevo=true;
+  return {r,vs,IT,co,cm,CD,UB,gv,gf,UO,b60,og,t60,q40:UO-b60,fa,nuevo,parva:r.parva,rdTotal:r.parva-fa+t60,L:{man,faL,gvL,gfL,ogL}};
 }
 function txtPct(){$('rPct').textContent='💼 Reparto de la utilidad: '+pctT()+'% / '+(100-pctT())+'% (cambiar)'}
 $('rPct').onclick=()=>{
@@ -2123,10 +2124,10 @@ $('cXls').onclick=()=>{
   const ds=new Set();
   ventas.forEach(v=>{const k=dayKey(v.fecha);if(k.slice(0,7)===cMes)ds.add(k)});
   movs.forEach(x=>{const k=dayKey(x.fecha);if(!ESP.includes(x.tipo)&&k.slice(0,7)===cMes)ds.add(k)});
-  const rows=[['Fecha','Ingreso total','Costos directos','Utilidad bruta','Gastos variables','Gastos fijos','Utilidad operativa',pctT()+'% (menos otros gastos)','Otros gastos',(100-pctT())+'%']];
-  [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.IT,c.CD,c.UB,c.gv,c.gf,c.UO,c.t60,c.og,c.q40])});
+  const rows=[['Fecha','Ingreso total','Costos directos','Utilidad bruta','Gastos variables','Gastos fijos','Utilidad operativa',pctT()+'% (menos otros gastos)','Otros gastos',(100-pctT())+'%','Dinero en facturas','Total (productos normales − facturas)','Resumen del día']];
+  [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.IT,c.CD,c.UB,c.gv,c.gf,c.UO,c.t60,c.og,c.q40,c.fa,c.parva-c.fa,c.rdTotal])});
   rows.push([]);rows.push(['Fecha','Tipo','Detalle','Medio','Valor']);
-  movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
+  movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),x.tipo==='costodir'&&esFact(x)?'Dinero en facturas':TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
   download('contabilidad_'+cMes+'.csv',rows);
 };
 
