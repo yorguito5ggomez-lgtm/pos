@@ -243,7 +243,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <div class="note"><b>Productos vendidos</b></div>
   <div id="cProd"></div>
   <form class="mform" data-tipo="costodir" autocomplete="off">
-    <b>Dinero en facturas del día</b>
+    <b>Dinero en facturas del día (costos directos del día)</b>
     <div class="campos">
       <input name="concepto" placeholder="Concepto" aria-label="Concepto">
       <input name="valor" inputmode="numeric" placeholder="Valor" aria-label="Valor">
@@ -1994,7 +1994,7 @@ function detDia(D,P){
     it:()=>D.vs.slice().sort((a,b)=>a.id-b.id).map(v=>[hora(v.fecha)+' · '+(v.cliente||v.lineas[0].nombre+(v.lineas.length>1?' +'+(v.lineas.length-1):'')),fm(revDe(v))]),
     cd:()=>{
       const o=[['Productos vendidos (categorías normales)',fm(D.r.parva)]];
-      if(D.nuevo){o.push(['Dinero en facturas',D.fa?'-'+fm(D.fa):fm(0),'sub']);o.push(['Total',fm(D.r.parva-D.fa),'tot'])}
+      if(D.nuevo){o.push(['Dinero en facturas (costos directos)',D.fa?'-'+fm(D.fa):fm(0),'sub']);o.push(['Total',fm(D.r.parva-D.fa),'tot'])}
       if(D.co>0)o.push(['Productos vendidos (categorías apartadas)',fm(D.co)]);
       L.man.forEach(x=>o.push(['Agregado a mano · '+nomMov(x),fm(x.monto)]));
       return o;
@@ -2005,14 +2005,14 @@ function detDia(D,P){
     uo:()=>[['Utilidad bruta',fm(D.UB)],['− Gastos variables',fm(D.gv)],['− Gastos fijos',fm(D.gf)]],
     p1:()=>[['Utilidad operativa',fm(D.UO)],[P+'% de la utilidad operativa',fm(D.b60)]].concat(L.ogL.map(x=>['− Otros gastos · '+nomMov(x),fm(x.monto)])),
     p2:()=>[['Utilidad operativa',fm(D.UO)],['× '+(100-P)+'%',fm(D.q40)]],
-    rd:D.nuevo?()=>[['+ Costos de productos vendidos normales',fm(D.r.parva)],['− Dinero en facturas',fm(D.fa)],['+ '+P+'% de la ganancia',fm(D.t60)],['Total',fm(D.rdTotal),'tot']]:null
+    rd:D.nuevo?()=>[['+ Costos de productos vendidos normales',fm(D.r.parva)],['− Dinero en facturas (costos directos)',fm(D.fa)],['+ '+P+'% de la ganancia',fm(D.t60)],['Total',fm(D.rdTotal),'tot']]:null
   };
 }
 /* Desglose de un rango de fechas: aporte de cada día */
 function detRango(cd){
   const f=key=>()=>cd.slice().sort((a,b)=>a.k<b.k?-1:1).filter(c=>c[key]).map(c=>[new Date(c.k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short'}),money(c[key])]);
   return {it:f('IT'),cd:f('CD'),ub:f('UB'),gv:f('gv'),gf:f('gf'),uo:f('UO'),p1:f('t60'),p2:f('q40'),
-    rd:()=>{const s=q=>cd.reduce((a,c)=>a+c[q],0);return [['+ Costos de productos vendidos normales',money(s('parva'))],['− Dinero en facturas',money(s('fa'))],['+ '+pctT()+'% de la ganancia',money(s('t60'))],['Total',money(s('rdTotal')),'tot']]}};
+    rd:()=>{const s=q=>cd.reduce((a,c)=>a+c[q],0);return [['+ Costos de productos vendidos normales',money(s('parva'))],['− Dinero en facturas (costos directos)',money(s('fa'))],['+ '+pctT()+'% de la ganancia',money(s('t60'))],['Total',money(s('rdTotal')),'tot']]}};
 }
 function renderDia(D,P,titulo){
   const r=D.r,f=$('cFilas');f.innerHTML='';
@@ -2023,7 +2023,7 @@ function renderDia(D,P,titulo){
     const l=fm.querySelector('.lista');l.innerHTML='';
     movs.filter(x=>x.tipo===fm.dataset.tipo&&!x.fijo&&dayKey(x.fecha)===cDia).forEach(x=>{
       const el=h('div','item mv-gasto'),info=h('div','info'),m=h('b',0,money(x.monto)),del=h('button','ed','🗑️');
-      info.append(h('b',0,x.concepto||x.nota||x.cat||TM[x.tipo]),h('small',0,x.tipo==='costodir'&&esFact(x)?'Dinero en facturas':medioTxt(x)));
+      info.append(h('b',0,x.concepto||x.nota||x.cat||TM[x.tipo]),h('small',0,x.tipo==='costodir'&&esFact(x)?'Dinero en facturas (costos directos)':medioTxt(x)));
       m.style.whiteSpace='nowrap';del.type='button';del.setAttribute('aria-label','Borrar');del.onclick=()=>borrarMov(x);
       el.append(info,m,del);l.appendChild(el);
     });
@@ -2124,10 +2124,10 @@ $('cXls').onclick=()=>{
   const ds=new Set();
   ventas.forEach(v=>{const k=dayKey(v.fecha);if(k.slice(0,7)===cMes)ds.add(k)});
   movs.forEach(x=>{const k=dayKey(x.fecha);if(!ESP.includes(x.tipo)&&k.slice(0,7)===cMes)ds.add(k)});
-  const rows=[['Fecha','Ingreso total','Costos directos','Utilidad bruta','Gastos variables','Gastos fijos','Utilidad operativa',pctT()+'% (menos otros gastos)','Otros gastos',(100-pctT())+'%','Dinero en facturas','Total (productos normales − facturas)','Resumen del día']];
+  const rows=[['Fecha','Ingreso total','Costos directos','Utilidad bruta','Gastos variables','Gastos fijos','Utilidad operativa',pctT()+'% (menos otros gastos)','Otros gastos',(100-pctT())+'%','Dinero en facturas (costos directos)','Total (productos normales − facturas)','Resumen del día']];
   [...ds].sort().forEach(k=>{const c=cuentaDia(k);rows.push([k,c.IT,c.CD,c.UB,c.gv,c.gf,c.UO,c.t60,c.og,c.q40,c.fa,c.parva-c.fa,c.rdTotal])});
   rows.push([]);rows.push(['Fecha','Tipo','Detalle','Medio','Valor']);
-  movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),x.tipo==='costodir'&&esFact(x)?'Dinero en facturas':TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
+  movs.filter(x=>!ESP.includes(x.tipo)&&dayKey(x.fecha).slice(0,7)===cMes).sort((x,y)=>x.fecha<y.fecha?-1:1).forEach(x=>rows.push([dayKey(x.fecha),x.tipo==='costodir'&&esFact(x)?'Dinero en facturas (costos directos)':TM[x.tipo],x.concepto||x.cat||x.nombre||x.nota||'',x.medio,x.monto]));
   download('contabilidad_'+cMes+'.csv',rows);
 };
 
