@@ -147,7 +147,9 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .mform{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;margin-top:12px}
 .mform .campos{display:grid;grid-template-columns:3fr 2fr;gap:6px;margin-top:6px}
 .mform input,.mform select{margin:0;min-width:0}
-.mform button[type=submit]{background:var(--ac);color:#fff;border:0;font-weight:700}
+.mform button[type=submit]{background:var(--ac);color:#fff;border:0;font-weight:700;grid-column:1/-1}
+.fdet .dr.tot{font-weight:700;border-top:1px solid #bfa77f;margin-top:2px;padding-top:6px}
+.fdet .dr.sub{color:#6b4f3a}
 .tabla{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);font-size:14px;margin-top:6px}
 .tabla th,.tabla td{padding:8px 6px;border-bottom:1px solid var(--bd);text-align:right}
 .tabla th:first-child,.tabla td:first-child{text-align:left;overflow-wrap:anywhere}
@@ -245,7 +247,6 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <div class="campos">
       <input name="concepto" placeholder="Concepto" aria-label="Concepto">
       <input name="valor" inputmode="numeric" placeholder="Valor" aria-label="Valor">
-      <select name="medio" aria-label="Medio"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
       <button type="submit">Agregar</button>
     </div>
     <div class="lista"></div>
@@ -255,7 +256,6 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <div class="campos">
       <input name="concepto" placeholder="Concepto" aria-label="Concepto">
       <input name="valor" inputmode="numeric" placeholder="Valor" aria-label="Valor">
-      <select name="medio" aria-label="Medio"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
       <button type="submit">Agregar</button>
     </div>
     <div class="lista"></div>
@@ -265,7 +265,6 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <div class="campos">
       <input name="concepto" placeholder="Concepto" aria-label="Concepto">
       <input name="valor" inputmode="numeric" placeholder="Valor" aria-label="Valor">
-      <select name="medio" aria-label="Medio"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
       <button type="submit">Agregar</button>
     </div>
     <div class="lista"></div>
@@ -275,7 +274,6 @@ input[type=checkbox]{width:auto;margin-right:8px}
     <div class="campos">
       <input name="concepto" placeholder="Concepto" aria-label="Concepto">
       <input name="valor" inputmode="numeric" placeholder="Valor" aria-label="Valor">
-      <select name="medio" aria-label="Medio"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
       <button type="submit">Agregar</button>
     </div>
     <div class="lista"></div>
@@ -1986,6 +1984,7 @@ function resumen(box,S,P,det,ns){
   fila(box,'Utilidad operativa',money(S.UO),'f-sal'+sg(S.UO),d.uo,k('uo'));
   fila(box,P+'%',money(S.t60),'f-tra'+sg(S.t60),d.p1,k('p1'));
   fila(box,(100-P)+'%',money(S.q40),'f-neg'+sg(S.q40),d.p2,k('p2'));
+  if(d.rd)fila(box,'Resumen del día',money(S.rdTotal),'f-ven'+sg(S.rdTotal),d.rd,k('rd'));
 }
 const nomMov=x=>x.concepto||x.nota||x.cat||TM[x.tipo];
 /* Desglose de un día: de dónde sale cada etiqueta */
@@ -1995,6 +1994,7 @@ function detDia(D,P){
     it:()=>D.vs.slice().sort((a,b)=>a.id-b.id).map(v=>[hora(v.fecha)+' · '+(v.cliente||v.lineas[0].nombre+(v.lineas.length>1?' +'+(v.lineas.length-1):'')),fm(revDe(v))]),
     cd:()=>{
       const o=[['Productos vendidos (categorías normales)',fm(D.r.parva)]];
+      if(D.nuevo){o.push(['Dinero en facturas',D.fa?'-'+fm(D.fa):fm(0),'sub']);o.push(['Total',fm(D.r.parva-D.fa),'tot'])}
       if(D.co>0)o.push(['Productos vendidos (categorías apartadas)',fm(D.co)]);
       L.man.forEach(x=>o.push(['Agregado a mano · '+nomMov(x),fm(x.monto)]));
       return o;
@@ -2004,7 +2004,8 @@ function detDia(D,P){
     gf:()=>L.gfL.map(x=>[nomMov(x),fm(x.monto)]),
     uo:()=>[['Utilidad bruta',fm(D.UB)],['− Gastos variables',fm(D.gv)],['− Gastos fijos',fm(D.gf)]],
     p1:()=>[['Utilidad operativa',fm(D.UO)],[P+'% de la utilidad operativa',fm(D.b60)]].concat(L.ogL.map(x=>['− Otros gastos · '+nomMov(x),fm(x.monto)])),
-    p2:()=>[['Utilidad operativa',fm(D.UO)],['× '+(100-P)+'%',fm(D.q40)]]
+    p2:()=>[['Utilidad operativa',fm(D.UO)],['× '+(100-P)+'%',fm(D.q40)]],
+    rd:D.nuevo?()=>[['+ Costos de productos vendidos normales',fm(D.r.parva)],['− Dinero en facturas',fm(D.fa)],['+ '+P+'% de la ganancia',fm(D.t60)],['Total',fm(D.rdTotal),'tot']]:null
   };
 }
 /* Desglose de un rango de fechas: aporte de cada día */
@@ -2021,7 +2022,7 @@ function renderDia(D,P,titulo){
     const l=fm.querySelector('.lista');l.innerHTML='';
     movs.filter(x=>x.tipo===fm.dataset.tipo&&!x.fijo&&dayKey(x.fecha)===cDia).forEach(x=>{
       const el=h('div','item mv-gasto'),info=h('div','info'),m=h('b',0,money(x.monto)),del=h('button','ed','🗑️');
-      info.append(h('b',0,x.concepto||x.nota||x.cat||TM[x.tipo]),h('small',0,medioTxt(x)));
+      info.append(h('b',0,x.concepto||x.nota||x.cat||TM[x.tipo]),h('small',0,x.tipo==='costodir'&&esFact(x)?'Dinero en facturas':medioTxt(x)));
       m.style.whiteSpace='nowrap';del.type='button';del.setAttribute('aria-label','Borrar');del.onclick=()=>borrarMov(x);
       el.append(info,m,del);l.appendChild(el);
     });
@@ -2048,7 +2049,8 @@ document.querySelectorAll('.mform').forEach(fm=>{
     const concepto=c.value.trim(),monto=num(v.value),tipo=fm.dataset.tipo;
     if(!concepto){toast('Escribe el concepto');c.focus();return}
     if(!monto){toast('Escribe el valor');v.focus();return}
-    const x={id:Date.now(),fecha:new Date(cDia+'T12:00:00').toISOString(),tipo,medio:fm.elements.medio.value,nota:'',concepto,monto};
+    const x={id:Date.now(),fecha:new Date(cDia+'T12:00:00').toISOString(),tipo,medio:fm.elements.medio?fm.elements.medio.value:'efectivo',nota:'',concepto,monto};
+    if(tipo==='costodir')x.fact=true;
     if(tipo==='gasto'){x.cat='Otros';x.fijo=false}
     movs.push(x);save(MK,movs);c.value='';v.value='';renderAll();toast('Guardado');
   };
@@ -2057,6 +2059,9 @@ document.querySelectorAll('.mform').forEach(fm=>{
 /* ---------- Contabilidad: movimientos ---------- */
 const MK='movs_v1';
 const TIPOS_CTA=['costodir','gasto','gastofijo','otrogasto'];
+/* Desde esta fecha, "Costos directos del día" es solo "Dinero en facturas": informativo, no altera utilidades. Los días anteriores conservan el cálculo viejo. */
+const CORTE='2026-12-18';
+const esFact=x=>x.fact===true||dayKey(x.fecha)>=CORTE;
 const TM={gasto:'Gasto variable',costodir:'Costo directo',gastofijo:'Gasto fijo',otrogasto:'Otro gasto',compra:'Compra de mercancía',activo:'Activo (equipo o mejora)',retiro:'Retiro del dueño',aporte:'Aporte del dueño',ingreso:'Ingreso variable',trabajo:'Pago del trabajo',pagoprov:'Pago a proveedor'};
 const ESP=['cierre','apertura','config','pedido'];
 let movs=load(MK);
@@ -2100,10 +2105,12 @@ const medioTxt=x=>x.medio==='credito'?'A crédito'+(x.proveedor?' · '+x.proveed
 function cuentaDia(k){
   const vd=ventas.filter(v=>dayKey(v.fecha)===k),r=contar(vd),vs=vd.filter(v=>v.pago!=='obsequio');
   const del=tipo=>movs.filter(x=>x.tipo===tipo&&!x.fijo&&dayKey(x.fecha)===k);
-  const man=del('costodir'),gvL=del('gasto'),gfL=del('gastofijo'),ogL=del('otrogasto');
-  const cm=suma(man),gv=suma(gvL),gf=suma(gfL),og=suma(ogL),P=pctT();
+  const cdAll=del('costodir'),faL=cdAll.filter(esFact),man=cdAll.filter(x=>!esFact(x));
+  const gvL=del('gasto'),gfL=del('gastofijo'),ogL=del('otrogasto');
+  const cm=suma(man),fa=suma(faL),gv=suma(gvL),gf=suma(gfL),og=suma(ogL),P=pctT();
   const IT=r.vend,co=r.costo-r.parva,CD=r.costo+cm,UB=IT-CD,UO=UB-gv-gf,b60=Math.round(UO*P/100);
-  return {r,vs,IT,co,cm,CD,UB,gv,gf,UO,b60,og,t60:b60-og,q40:UO-b60,L:{man,gvL,gfL,ogL}};
+  const t60=b60-og,nuevo=k>=CORTE||faL.length>0;
+  return {r,vs,IT,co,cm,CD,UB,gv,gf,UO,b60,og,t60,q40:UO-b60,fa,nuevo,rdTotal:r.parva-fa+t60,L:{man,faL,gvL,gfL,ogL}};
 }
 function txtPct(){$('rPct').textContent='💼 Reparto de la utilidad: '+pctT()+'% / '+(100-pctT())+'% (cambiar)'}
 $('rPct').onclick=()=>{
