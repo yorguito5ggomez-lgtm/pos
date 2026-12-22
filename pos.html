@@ -382,6 +382,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
   <div class="note" id="sDetalle"></div>
   <div id="sLines" style="margin-top:10px"></div>
   <div class="note">Cambia la cantidad de cada producto. Con 0 se quita de la venta.</div>
+  <label for="sFecha">Fecha de la venta</label><input id="sFecha" type="date">
   <label for="sCli">Cliente o comentario</label><input id="sCli" autocomplete="off">
   <label>Medio de pago</label>
   <div class="chips" id="sChips">
@@ -1329,7 +1330,7 @@ $('dDel').onclick=()=>{
 function renderVentas(){
   if(!$('vd').value)$('vd').value=dayKey(new Date());
   const day=$('vd').value;
-  const vs=ventas.filter(v=>dayKey(v.fecha)===day).sort((a,b)=>b.id-a.id);
+  const vs=ventas.filter(v=>dayKey(v.fecha)===day).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
   const s={efectivo:0,transferencia:0,fiado:0,obsequio:0};
   vs.forEach(v=>{const p=partesDe(v);Object.keys(s).forEach(k=>s[k]+=p[k])});
   const abs=[];
@@ -1347,7 +1348,7 @@ function renderVentas(){
       .forEach(x=>{const d=h('div','cell');d.append(h('small',0,x[0]),h('b',0,money(x[1])));sum.appendChild(d)});
   }
 
-  const pend=ventas.filter(v=>saldoDe(v)>0).sort((a,b)=>a.id-b.id),p=$('pend');
+  const pend=ventas.filter(v=>saldoDe(v)>0).sort((a,b)=>new Date(a.fecha)-new Date(b.fecha)),p=$('pend');
   p.innerHTML='';p.hidden=!pend.length;
   if(pend.length){
     p.appendChild(h('b',0,'Fiados pendientes: '+money(pend.reduce((a,v)=>a+saldoDe(v),0))+' ('+pend.length+')'));
@@ -1400,6 +1401,7 @@ function openSale(id){
     r.append(h('span',0,x.nombre+' — '+money(x.precio)+' c/u'),inp);b.appendChild(r);
   });
   sPg=v.pago;$('sCli').value=v.cliente||'';
+  $('sFecha').value=dayKey(v.fecha);$('sFecha').max=dayKey(new Date());
   document.querySelectorAll('#sChips .chip').forEach(c=>c.classList.toggle('on',c.dataset.p===sPg));
   if(sPg==='mixto')mixS.poner(partesDe(v),false);else mixS.poner(CERO,true);
   $('sMix').hidden=sPg!=='mixto';
@@ -1465,6 +1467,12 @@ $('sSave').onclick=()=>{
   if(nd>0&&!cli){toast('Escribe quién debe');$('sCli').focus();return}
   const abon=abonadoDe(v);
   if(abon>0&&nd<abon){toast('Esta venta ya tiene abonos por '+money(abon)+'. Borra los abonos para bajar la deuda.');return}
+  const dia=$('sFecha').value,mueve=!!dia&&dia!==dayKey(v.fecha);
+  if(mueve){
+    if(dia>dayKey(new Date())){toast('La fecha no puede ser futura');return}
+    /* Si la deuda se borra, los abonos también: ahí no limitan la fecha */
+    if(nd>0&&abonosDe(v).some(a=>dayKey(a.fecha)<dia)){toast('La venta no puede quedar después de su primer abono');return}
+  }
   const antes={pago:v.pago,deuda:deudaDe(v)};
   v.lineas.forEach((l,i)=>{const p=items.find(x=>x.codigo===l.codigo);if(p)p.stock=Math.max(0,(p.stock||0)+l.cant-cants[i])});
   v.lineas=nl;v.total=nt;v.cliente=cli;
@@ -1473,7 +1481,14 @@ $('sSave').onclick=()=>{
   else if(abon>0)recalcPagado(v);
   else if(antes.pago!==pg||antes.deuda===0){v.pagado=false;delete v.pagadoCon;delete v.pagadoEn}
   else if(v.pagado===undefined)v.pagado=false;
-  save(KV,ventas);save(KEY,items);$('dlgSale').close();renderAll();toast('Venta actualizada');
+  if(mueve){
+    /* Cambia el día y conserva la hora. "editado" hace que entre en el próximo respaldo */
+    const f=new Date(v.fecha),p=dia.split('-').map(Number);
+    f.setFullYear(p[0],p[1]-1,p[2]);
+    v.fecha=f.toISOString();v.editado=Date.now();
+  }
+  save(KV,ventas);save(KEY,items);$('dlgSale').close();renderAll();
+  toast(mueve?'Venta movida al '+new Date(v.fecha).toLocaleDateString('es-CO',{day:'numeric',month:'long'}):'Venta actualizada');
 };
 function abonar(m){
   const v=ventas.find(x=>x.id===viewing);if(!v)return;
@@ -1609,7 +1624,7 @@ $('btnCsvP').onclick=()=>{
 $('btnCsvV').onclick=()=>{
   if(!ventas.length)return toast('No hay ventas para exportar');
   const rows=[['Fecha','Hora','Forma de pago','Cliente','Estado','Código','Producto','Cantidad','Precio','Subtotal','Tipo','Abonado','Saldo']];
-  ventas.slice().sort((a,b)=>a.id-b.id).forEach(v=>v.lineas.forEach((l,i)=>rows.push([
+  ventas.slice().sort((a,b)=>new Date(a.fecha)-new Date(b.fecha)).forEach(v=>v.lineas.forEach((l,i)=>rows.push([
     dayKey(v.fecha),hora(v.fecha),pagoTxt(v),v.cliente||'',deudaDe(v)>0?(saldoDe(v)>0?'Pendiente':'Pagado'):'',
     l.codigo,l.nombre,l.cant,l.precio,l.precio*l.cant,v.tipo==='mayor'?'Al mayor':'Cliente final',
     i===0&&abonadoDe(v)>0?abonadoDe(v):'',i===0&&deudaDe(v)>0?saldoDe(v):''])));
@@ -1741,14 +1756,14 @@ function exportarRespaldo(){
 }
 function pendRespaldo(){
   const ts=Number(localStorage.getItem(RK))||0;
-  return ventas.filter(v=>Math.max(new Date(v.fecha).getTime(),v.pagadoEn?new Date(v.pagadoEn).getTime():0,...abonosDe(v).map(a=>new Date(a.fecha).getTime()))>ts).concat(movs.filter(x=>typeof x.id==='number'&&x.id>ts));
+  return ventas.filter(v=>Math.max(new Date(v.fecha).getTime(),v.editado||0,v.pagadoEn?new Date(v.pagadoEn).getTime():0,...abonosDe(v).map(a=>new Date(a.fecha).getTime()))>ts).concat(movs.filter(x=>typeof x.id==='number'&&x.id>ts));
 }
 /* Aviso bloqueante: pasadas las 9 p. m. con ventas sin respaldar, o al abrir si quedaron ventas de días anteriores */
 function revisarRespaldo(){
   if(!$('login').hidden||$('dlgResp9').open)return;
   if(db&&usuario&&!listoTodo())return;
   const p=pendRespaldo();if(!p.length)return;
-  const hoy=dayKey(new Date()),tarde=new Date().getHours()>=21,viejas=p.filter(v=>dayKey(v.fecha)<hoy);
+  const hoy=dayKey(new Date()),tarde=new Date().getHours()>=21,viejas=p.filter(v=>dayKey(v.editado||v.fecha)<hoy);
   if(!viejas.length&&!tarde)return;
   $('r9Msg').textContent=(viejas.length?'Quedaron ventas de días anteriores sin respaldar. ':'Terminó el día. ')+p.length+(p.length===1?' registro sin respaldar.':' registros sin respaldar.');
   $('dlgResp9').showModal();
@@ -1991,7 +2006,7 @@ const nomMov=x=>x.concepto||x.nota||x.cat||TM[x.tipo];
 function detDia(D,P){
   const fm=money,L=D.L;
   return {
-    it:()=>D.vs.slice().sort((a,b)=>a.id-b.id).map(v=>[hora(v.fecha)+' · '+(v.cliente||v.lineas[0].nombre+(v.lineas.length>1?' +'+(v.lineas.length-1):'')),fm(revDe(v))]),
+    it:()=>D.vs.slice().sort((a,b)=>new Date(a.fecha)-new Date(b.fecha)).map(v=>[hora(v.fecha)+' · '+(v.cliente||v.lineas[0].nombre+(v.lineas.length>1?' +'+(v.lineas.length-1):'')),fm(revDe(v))]),
     cd:()=>{
       const o=[['Productos vendidos (categorías normales)',fm(D.r.parva)]];
       if(D.nuevo){o.push(['Dinero en facturas (costos directos)',D.fa?'-'+fm(D.fa):fm(0),'sub']);o.push(['Total',fm(D.r.parva-D.fa),'tot'])}
